@@ -23,14 +23,14 @@ The Blog CMS lives at `/blog` (public) and `/blog/admin` (authenticated). Admins
 
 ### Features
 
-| Feature | Description |
-|---------|-------------|
-| **Rich text editor** | BlockNote-based block editor storing content as JSONB |
-| **Cover images** | Direct upload to Supabase Storage with magic-byte validation |
-| **Publish toggle** | Draft/published workflow with `published_at` timestamp |
-| **Slug management** | Auto-generated slugs with manual override, unique constraint enforced |
-| **Post duplication** | Clone any post (without cover image to avoid deletion bugs) |
-| **RLS enforcement** | Public can only `SELECT` published posts; admins have full access |
+| Feature              | Description                                                           |
+| -------------------- | --------------------------------------------------------------------- |
+| **Rich text editor** | BlockNote-based block editor storing content as JSONB                 |
+| **Cover images**     | Direct upload to Supabase Storage with magic-byte validation          |
+| **Publish toggle**   | Draft/published workflow with `published_at` timestamp                |
+| **Slug management**  | Auto-generated slugs with manual override, unique constraint enforced |
+| **Post duplication** | Clone any post (without cover image to avoid deletion bugs)           |
+| **RLS enforcement**  | Public can only `SELECT` published posts; admins have full access     |
 
 ---
 
@@ -92,10 +92,12 @@ ALTER TABLE posts ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Public can view published posts" ON posts
   FOR SELECT USING (published = true);
 
--- Authenticated (Admin) full access
-CREATE POLICY "Authenticated full access" ON posts
-  FOR ALL TO authenticated
-  USING (true) WITH CHECK (true);
+-- Only explicit admin users (app_metadata.role = 'admin') have full access
+CREATE POLICY "Admin full access" ON posts
+  FOR ALL
+  TO authenticated
+  USING ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin')
+  WITH CHECK ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');
 ```
 
 Schema file: `app/blog/schema.sql`
@@ -105,10 +107,11 @@ Schema file: `app/blog/schema.sql`
 ## Admin Authentication
 
 - Login at `/blog/admin/login` using Supabase email/password auth.
-- The admin layout (`app/blog/admin/layout.tsx`) checks the session server-side and wraps children in `AuthGuard`.
-- `AuthGuard` is a client component that redirects to the login page if no valid session exists.
-- All server actions verify `auth.getUser()` before performing writes (create, delete, duplicate, togglePublish).
-- **Dev credentials**: `user@email.com` / `pass123` (see `CONTRIBUTING.md`).
+- The admin layout (`app/blog/admin/layout.tsx`) and dashboard/editor pages verify the user via `supabase.auth.getUser()` and `isAdminUser(user)` (`lib/supabase/server.ts`).
+- `isAdminUser` requires either `app_metadata.role === 'admin'` on the Supabase user or membership in the server-only `ADMIN_EMAILS` comma-separated allowlist (fails closed otherwise).
+- `AuthGuard` is a client component that redirects to the login page if no valid admin session exists.
+- All server actions (`createPost`, `updatePost`, `deletePost`, `duplicatePost`, `togglePublished`, `uploadBlogImageAction`) call `requireAdminUser()` before performing writes.
+- **Dev credentials**: `user@email.com` / `pass123` (see `CONTRIBUTING.md`; ensure `ADMIN_EMAILS=user@email.com` is set locally).
 
 ---
 
@@ -132,7 +135,7 @@ Cover images and inline editor images follow this flow:
 3. **Validation** (`lib/blog-upload.ts`):
    - File type must be `jpeg`, `png`, `webp`, or `gif`.
    - Max size: **5 MB**.
-   - **Magic bytes check**: reads the first 4 bytes of the file to verify the actual format matches the declared MIME type.
+   - **Magic bytes check**: reads the first 12 bytes of the file to verify the actual format (including `RIFF....WEBP`) matches the declared MIME type.
 4. **Upload**: File is uploaded to the `blog-images` Supabase Storage bucket with a sanitized, randomized filename (`{timestamp}-{uuid}.{ext}`).
 5. **Cleanup**: When a post is deleted, its cover image is removed from the storage bucket.
 

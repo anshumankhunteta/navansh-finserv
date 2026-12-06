@@ -1,4 +1,8 @@
-import { createClient } from '@/lib/supabase/server'
+import {
+  createClient,
+  createServiceClient,
+  isAdminUser,
+} from '@/lib/supabase/server'
 import { PostForm } from '@/components/custom/blog/PostForm'
 import { notFound } from 'next/navigation'
 
@@ -8,17 +12,18 @@ export default async function EditPostPage({
   params: Promise<{ id: string }>
 }) {
   const resolvedParams = await params
-  const supabase = await createClient()
+  const authClient = await createClient()
 
-  // Verify authentication
+  // Verify authentication and admin authorization
   const {
     data: { user },
-  } = await supabase.auth.getUser()
-  if (!user) {
+  } = await authClient.auth.getUser()
+  if (!isAdminUser(user)) {
     notFound()
   }
 
-  // Fetch the post
+  // Fetch the post via service role after verifying admin authorization
+  const supabase = createServiceClient()
   const { data: post, error } = await supabase
     .from('posts')
     .select('*')

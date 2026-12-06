@@ -5,7 +5,16 @@ import {
   parseMfApiDate,
 } from '@/lib/mf-utils'
 import { createServiceClient } from '@/lib/supabase/server'
+import { timingSafeEqual } from 'node:crypto'
 import { NextResponse } from 'next/server'
+
+function isValidCronSecret(provided: string | null, expected: string): boolean {
+  if (!provided) return false
+  const a = Buffer.from(provided, 'utf8')
+  const b = Buffer.from(expected, 'utf8')
+  if (a.length !== b.length) return false
+  return timingSafeEqual(a, b)
+}
 
 // ---- Config -------------------------------------------------------
 
@@ -75,7 +84,7 @@ export async function POST(request: Request) {
     )
   }
   const secret = request.headers.get('x-cron-secret')
-  if (secret !== process.env.CRON_SECRET) {
+  if (!isValidCronSecret(secret, process.env.CRON_SECRET)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
@@ -91,8 +100,9 @@ export async function POST(request: Request) {
     .select('scheme_code')
 
   if (schemeErr || !schemes) {
+    console.error('[mf/sync] Failed to load schemes:', schemeErr?.message)
     return NextResponse.json(
-      { error: 'Failed to load schemes', detail: schemeErr?.message },
+      { error: 'Failed to load schemes' },
       { status: 500 }
     )
   }

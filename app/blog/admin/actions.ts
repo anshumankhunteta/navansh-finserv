@@ -1,8 +1,57 @@
 'use server'
 
 import { uploadBlogImage, validateImage } from '@/lib/blog-upload'
-import { createClient, createServiceClient } from '@/lib/supabase/server'
+import {
+  createClient,
+  createServiceClient,
+  requireAdminUser,
+} from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
+
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+function assertValidUuid(id: string): void {
+  if (typeof id !== 'string' || !UUID_REGEX.test(id)) {
+    throw new Error('Invalid post ID')
+  }
+}
+
+function sanitizeCoverImageUrl(url: FormDataEntryValue | null): string | null {
+  if (typeof url !== 'string') return null
+  const trimmed = url.trim()
+  if (!trimmed) return null
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed
+  try {
+    const parsed = new URL(trimmed)
+    if (parsed.protocol === 'https:') return trimmed
+  } catch {
+    // fall through
+  }
+  throw new Error('Invalid cover image URL')
+}
+
+function extractStoragePath(coverImageUrl: string): string | null {
+  try {
+    const parsed = new URL(coverImageUrl)
+    const marker = '/storage/v1/object/public/blog-images/'
+    const idx = parsed.pathname.indexOf(marker)
+    if (idx === -1) return null
+    const objectPath = decodeURIComponent(
+      parsed.pathname.slice(idx + marker.length)
+    )
+    if (
+      !objectPath ||
+      objectPath.includes('..') ||
+      objectPath.startsWith('/')
+    ) {
+      return null
+    }
+    return objectPath
+  } catch {
+    return null
+  }
+}
 
 export type PostRow = {
   id: string
@@ -33,7 +82,8 @@ export async function loginAction(formData: FormData) {
   })
 
   if (error) {
-    throw new Error(error.message)
+    console.error('[blog/login] signInWithPassword failed:', error.message)
+    throw new Error('Invalid email or password')
   }
 
   return { success: true }
@@ -45,27 +95,19 @@ export async function logoutAction() {
 }
 
 export async function createPost(formData: FormData): Promise<string> {
-  // Verify user is authenticated and authorized
-  const authClient = await createClient()
-  const {
-    data: { user },
-    error: authError,
-  } = await authClient.auth.getUser()
-  if (authError || !user) {
-    throw new Error('Unauthorized')
-  }
+  await requireAdminUser()
 
   const supabase = createServiceClient()
   const title = formData.get('title')
   const slug = formData.get('slug')
   const excerpt = formData.get('excerpt')
 
-  let coverImageUrl = formData.get('cover_image_url') as string | null
-  const coverImageFile = formData.get('cover_image_file') as File | null
-  if (coverImageFile && coverImageFile.size > 0) {
+  let coverImageUrl: string | null = null
+  const coverImageFile = formData.get('cover_image_file')
+  if (coverImageFile instanceof File && coverImageFile.size > 0) {
     coverImageUrl = await uploadBlogImage(coverImageFile)
-  } else if (coverImageUrl === '') {
-    coverImageUrl = null
+  } else {
+    coverImageUrl = sanitizeCoverImageUrl(formData.get('cover_image_url'))
   }
 
   const contentStr = formData.get('content')
@@ -104,7 +146,8 @@ export async function createPost(formData: FormData): Promise<string> {
     .single()
 
   if (error) {
-    throw new Error(error.message)
+    console.error('[blog/createPost] Insert failed:', error.message)
+    throw new Error('Failed to create post')
   }
 
   revalidatePath('/blog')
@@ -116,24 +159,34 @@ export async function updatePost(
   id: string,
   formData: FormData
 ): Promise<void> {
-  const supabase = createServiceClient()
-  const title = formData.get('title') as string
-  const slug = formData.get('slug') as string
-  const excerpt = formData.get('excerpt') as string
+  await requireAdminUser()
+  assertValidUuid(id)
 
-  let coverImageUrl = formData.get('cover_image_url') as string | null
-  const coverImageFile = formData.get('cover_image_file') as File | null
-  if (coverImageFile && coverImageFile.size > 0) {
-    coverImageUrl = await uploadBlogImage(coverImageFile)
-  } else if (coverImageUrl === '') {
-    coverImageUrl = null
+  const supabase = createServiceClient()
+  const title = formData.get('title')
+  const slug = formData.get('slug')
+  const excerpt = formData.get('excerpt')
+
+  if (typeof title !== 'string' || !title.trim()) {
+    throw new Error('Title is required')
+  }
+  if (typeof slug !== 'string' || !slug.trim()) {
+    throw new Error('Slug is required')
   }
 
-  const contentStr = formData.get('content') as string
+  let coverImageUrl: string | null = null
+  const coverImageFile = formData.get('cover_image_file')
+  if (coverImageFile instanceof File && coverImageFile.size > 0) {
+    coverImageUrl = await uploadBlogImage(coverImageFile)
+  } else {
+    coverImageUrl = sanitizeCoverImageUrl(formData.get('cover_image_url'))
+  }
+
+  const contentStr = formData.get('content')
 
   let content = {}
   try {
-    content = JSON.parse(contentStr || '{}')
+    content = JSON.parse(typeof contentStr === 'string' ? contentStr : '{}')
   } catch {
     throw new Error('Failed to Update Post. Invalid content format')
   }
@@ -141,7 +194,7 @@ export async function updatePost(
   const updates: Partial<PostRow> = {
     title,
     slug,
-    excerpt,
+    excerpt: typeof excerpt === 'string' ? excerpt : null,
     content,
     cover_image_url: coverImageUrl || null,
   }
@@ -166,7 +219,8 @@ export async function updatePost(
   const { error } = await supabase.from('posts').update(updates).eq('id', id)
 
   if (error) {
-    throw new Error(error.message)
+    console.error('[blog/updatePost] Update failed:', error.message)
+    throw new Error('Failed to update post')
   }
 
   revalidatePath('/blog')
@@ -175,12 +229,8 @@ export async function updatePost(
 }
 
 export async function deletePost(id: string): Promise<void> {
-  const authClient = await createClient()
-  const {
-    data: { user },
-    error: authError,
-  } = await authClient.auth.getUser()
-  if (authError || !user) throw new Error('Unauthorized')
+  await requireAdminUser()
+  assertValidUuid(id)
 
   const supabase = createServiceClient()
 
@@ -191,16 +241,16 @@ export async function deletePost(id: string): Promise<void> {
     .eq('id', id)
     .single()
   if (post?.cover_image_url) {
-    const urlParts = post.cover_image_url.split('/')
-    const filename = urlParts[urlParts.length - 1]
-    if (filename) {
-      await supabase.storage.from('blog-images').remove([filename])
+    const storagePath = extractStoragePath(post.cover_image_url)
+    if (storagePath) {
+      await supabase.storage.from('blog-images').remove([storagePath])
     }
   }
   const { error } = await supabase.from('posts').delete().eq('id', id)
 
   if (error) {
-    throw new Error(error.message)
+    console.error('[blog/deletePost] Delete failed:', error.message)
+    throw new Error('Failed to delete post')
   }
 
   revalidatePath('/blog')
@@ -208,12 +258,8 @@ export async function deletePost(id: string): Promise<void> {
 }
 
 export async function duplicatePost(id: string): Promise<string> {
-  const authClient = await createClient()
-  const {
-    data: { user },
-    error: authError,
-  } = await authClient.auth.getUser()
-  if (authError || !user) throw new Error('Unauthorized')
+  await requireAdminUser()
+  assertValidUuid(id)
 
   const supabase = createServiceClient()
 
@@ -245,7 +291,10 @@ export async function duplicatePost(id: string): Promise<string> {
     .select('id')
     .single()
 
-  if (insertError) throw new Error(insertError.message)
+  if (insertError) {
+    console.error('[blog/duplicatePost] Insert failed:', insertError.message)
+    throw new Error('Failed to duplicate post')
+  }
 
   revalidatePath('/blog')
   revalidatePath('/blog/admin')
@@ -257,12 +306,8 @@ export async function togglePublished(
   id: string,
   isPublished: boolean
 ): Promise<void> {
-  const authClient = await createClient()
-  const {
-    data: { user },
-    error: authError,
-  } = await authClient.auth.getUser()
-  if (authError || !user) throw new Error('Unauthorized')
+  await requireAdminUser()
+  assertValidUuid(id)
 
   const supabase = createServiceClient()
   const updates = {
@@ -273,7 +318,8 @@ export async function togglePublished(
   const { error } = await supabase.from('posts').update(updates).eq('id', id)
 
   if (error) {
-    throw new Error(error.message)
+    console.error('[blog/togglePublished] Update failed:', error.message)
+    throw new Error('Failed to update publish status')
   }
 
   revalidatePath('/blog')
@@ -283,15 +329,10 @@ export async function togglePublished(
 export async function uploadBlogImageAction(
   formData: FormData
 ): Promise<string> {
-  const authClient = await createClient()
-  const {
-    data: { user },
-    error: authError,
-  } = await authClient.auth.getUser()
-  if (authError || !user) throw new Error('Unauthorized')
+  await requireAdminUser()
 
-  const file = formData.get('file') as File
-  if (!file) throw new Error('No file provided')
+  const file = formData.get('file')
+  if (!(file instanceof File)) throw new Error('No file provided')
 
   // Explicit entry point validation
   await validateImage(file)

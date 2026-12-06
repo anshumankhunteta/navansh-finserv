@@ -20,10 +20,10 @@ export async function validateImage(file: File) {
     )
   }
 
-  // Magic bytes check
-  const buffer = await file.slice(0, 4).arrayBuffer()
+  // Magic bytes check (12 bytes covers JPEG, PNG, GIF, and RIFF+WEBP)
+  const buffer = await file.slice(0, 12).arrayBuffer()
   const bytes = new Uint8Array(buffer)
-  const hex = Array.from(bytes)
+  const hex = Array.from(bytes.slice(0, 4))
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('')
     .toUpperCase()
@@ -31,9 +31,16 @@ export async function validateImage(file: File) {
   const isJpeg = hex.startsWith('FFD8FF')
   const isPng = hex === '89504E47'
   const isGif = hex.startsWith('47494638')
-  const isWebp = hex === '52494646'
+  const webpSig = String.fromCharCode(...bytes.slice(8, 12))
+  const isWebp = hex === '52494646' && webpSig === 'WEBP'
 
-  if (!isJpeg && !isPng && !isGif && !isWebp) {
+  const matchesDeclaredType =
+    (file.type === 'image/jpeg' && isJpeg) ||
+    (file.type === 'image/png' && isPng) ||
+    (file.type === 'image/gif' && isGif) ||
+    (file.type === 'image/webp' && isWebp)
+
+  if (!matchesDeclaredType) {
     throw new Error('Invalid file content: Signature mismatch')
   }
 }

@@ -57,6 +57,7 @@ TypeScript | React 19 / Next.js 16.1.7+ (App Router) | TailwindCSS 4 | Supabase 
 - Calculator sharing works by encoding the entire calculator state into URL search params (e.g. `?calc=sip&amt=10000`), handled uniquely by functions in `calculator-store.ts`.
 - The success confetti effect in `ContactForm.tsx` has a strict 10-use limit per session tracked in `sessionStorage` (`confettiCount`).
 - Always use `lib/supabase/server.ts` for database access in Server Components/Actions, never the standard `@supabase/supabase-js` client directly.
+- **Blog admin authorization**: All `/blog/admin` routes and Server Actions must enforce `requireAdminUser()` / `isAdminUser()` from `lib/supabase/server.ts` (checks `app_metadata.role === 'admin'` or `ADMIN_EMAILS` allowlist) rather than trusting any authenticated Supabase session.
 - **MF dead-fund pruning**: Both `backfill-returns.ts` and `/api/mf/sync` check the latest NAV date from the API response (`data.data[0].date`). If it is older than `STALE_MONTHS` (default 6, defined at the top of each file), the fund is deleted from `mf_nav` and `mf_schemes` before any upserts. Adjust the constant in both files to change the threshold.
 - **MF sync avoids N+1**: The sync route fetches all `mf_nav` rows in a single query, groups them in-memory by `scheme_code` with a `Map`, calculates CAGR for each group via `calculateReturns()`, then performs a single batched upsert back to `mf_schemes`. Never add per-scheme queries inside the recalculation loop.
 
