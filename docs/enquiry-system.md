@@ -24,6 +24,7 @@
 The enquiry system captures potential client leads through a multi-step form (`ContactForm`) and processes them entirely via a Next.js Server Action — no API routes involved. It includes anti-spam measures, geolocation tracking, persona-based UTM attribution, and real-time Discord notifications.
 
 The form appears on:
+
 - `/enquire` — standalone enquiry page (also receives calculator share links)
 - `/contact` — contact page with embedded form
 
@@ -57,16 +58,16 @@ submitEnquiry() — Server Action (app/enquire/actions.ts)
 
 The enquiry form validates both client-side (React Hook Form) and server-side (Zod in the Server Action). Server-side validation is the source of truth.
 
-| Field | Rules |
-|-------|-------|
-| `firstName` | 2–50 chars, letters only, sanitized, no repeating chars (e.g. `aaaa`), each word ≥ 2 chars |
-| `lastName` | Same as first name |
-| `phone` | Exactly 10 digits (optional, required if WhatsApp/Call selected) |
-| `email` | Valid email (optional, required if "Send me a mail" selected) |
-| `message` | Max 500 chars, HTML tags stripped |
-| `age` | Integer, max 100 (optional) |
-| `gender` | Enum: `male`, `female`, `other`, `prefer-not-to-say` (optional) |
-| `contactMethod` | Array of `whatsapp` / `call` / `mail` — at least 1 required |
+| Field           | Rules                                                                                      |
+| --------------- | ------------------------------------------------------------------------------------------ |
+| `firstName`     | 2–50 chars, letters only, sanitized, no repeating chars (e.g. `aaaa`), each word ≥ 2 chars |
+| `lastName`      | Same as first name                                                                         |
+| `phone`         | Exactly 10 digits (optional, required if WhatsApp/Call selected)                           |
+| `email`         | Valid email (optional, required if "Send me a mail" selected)                              |
+| `message`       | Max 500 chars, HTML tags stripped                                                          |
+| `age`           | Integer, max 100 (optional)                                                                |
+| `gender`        | Enum: `male`, `female`, `other`, `prefer-not-to-say` (optional)                            |
+| `contactMethod` | Array of `whatsapp` / `call` / `mail` — at least 1 required                                |
 
 **Conditional validation**: contact method selection drives which contact fields become required.
 
@@ -76,10 +77,10 @@ The enquiry form validates both client-side (React Hook Form) and server-side (Z
 
 Rate limiting is enforced server-side via the `rate_limit_log` Supabase table, keyed by client IP.
 
-| Tier | Window | Limit | User Message |
-|------|--------|-------|-------------|
-| **Tier 1** | Last 1 minute | 1 submission | "Please wait a moment before submitting another enquiry." |
-| **Tier 2** | Last 1 hour | 30 submissions | "Too many submissions. Please try again later." |
+| Tier       | Window        | Limit           | User Message                                                 |
+| ---------- | ------------- | --------------- | ------------------------------------------------------------ |
+| **Tier 1** | Last 1 minute | 1 submission    | "Please wait a moment before submitting another enquiry."    |
+| **Tier 2** | Last 1 hour   | 30 submissions  | "Too many submissions. Please try again later."              |
 | **Tier 3** | Last 24 hours | 360 submissions | "Daily submission limit reached. Please try again tomorrow." |
 
 Each successful submission inserts a row into `rate_limit_log` with the client IP, country, and a name-based fingerprint hash.
@@ -96,6 +97,7 @@ Each successful submission inserts a row into `rate_limit_log` with the client I
 ## Duplicate Detection
 
 Before rate limiting checks, the system looks for an existing lead matching **all** of:
+
 - Same `first_name` (case-insensitive)
 - Same `last_name` (case-insensitive)
 - Same `age` and `gender`
@@ -110,19 +112,19 @@ If a duplicate is found, the user is told when they can resubmit (48h from the o
 
 On successful lead capture, a rich Discord embed is sent to the configured webhook:
 
-| Embed Field | Content |
-|-------------|---------|
-| Name | First + Last name |
-| Age / Gender | Demographic data |
-| Phone | Clickable `tel:` link |
-| Email | Clickable `mailto:` link |
-| Location | Country flag emoji + ISO code |
-| Message | User's message (blockquoted) |
-| Preferences | Which contact methods they selected |
-| Persona | Comma-separated interest history from cookie |
+| Embed Field   | Content                                                               |
+| ------------- | --------------------------------------------------------------------- |
+| Name          | First + Last name                                                     |
+| Age / Gender  | Demographic data                                                      |
+| Phone         | Clickable `tel:` link                                                 |
+| Email         | Clickable `mailto:` link                                              |
+| Location      | Country flag emoji + ISO code                                         |
+| Message       | User's message (blockquoted)                                          |
+| Preferences   | Which contact methods they selected                                   |
+| Persona       | Comma-separated interest history from cookie                          |
 | Quick Actions | Clickable WhatsApp chat / Call / Email links based on user preference |
 
-The webhook pings `@everyone` and uses a random embed color.
+The webhook uses `allowed_mentions: { parse: [] }`, escapes markdown in user-supplied fields, and uses a random embed color.
 
 **Failure handling**: If the Discord webhook fails, the error is logged but the submission is **not** rolled back — the lead is already saved to the database.
 
@@ -174,11 +176,8 @@ CREATE TABLE rate_limit_log (
 );
 
 CREATE INDEX idx_rate_limit_ip_time ON rate_limit_log(client_ip, created_at DESC);
+-- rate_limit_log is accessed exclusively via the server-side service role key (no public policy)
 ALTER TABLE rate_limit_log ENABLE ROW LEVEL SECURITY;
-
--- Anyone can insert (rate limit check runs before auth)
-CREATE POLICY "allow_public_rate_limit_inserts" ON rate_limit_log
-  FOR INSERT WITH CHECK (true);
 ```
 
 Schema file: `app/enquire/schema.sql`
@@ -207,7 +206,7 @@ app/contact/
 
 - **Confetti has a 10-use limit** — the `ContactForm` component tracks confetti uses in `sessionStorage` (`confettiCount`). After 10 successful submissions in a session, confetti stops firing to avoid performance issues.
 
-- **Input sanitization happens before Zod validation** — the `sanitizeText` transform strips `<script>`, `<iframe>`, `<object>`, `<embed>`, `<form>`, and `<style>` tags, then normalizes whitespace. This runs via Zod's `.transform()` before `.pipe()` validation.
+- **Input sanitization happens before Zod validation** — the `sanitizeText` transform strips HTML tags (`<[^>]*>`), then normalizes whitespace. This runs via Zod's `.transform()` before `.pipe()` validation.
 
 - **The fingerprint is NOT cryptographic** — `createFingerprint()` uses a simple hash of `firstName-lastName` for rate limiting analytics, not security. Don't rely on it for identity verification.
 

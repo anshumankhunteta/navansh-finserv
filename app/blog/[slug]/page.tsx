@@ -1,4 +1,9 @@
-import { createClient, createPublicClient } from '@/lib/supabase/server'
+import {
+  createClient,
+  createPublicClient,
+  createServiceClient,
+  isAdminUser,
+} from '@/lib/supabase/server'
 import { CustomRenderer } from '@/components/custom/blog/CustomRenderer'
 import { TableOfContents } from '@/components/custom/blog/TableOfContents'
 import { notFound } from 'next/navigation'
@@ -23,7 +28,7 @@ export const revalidate = 3600
 import { cache } from 'react'
 
 const getPost = cache(async (slug: string, isAdmin: boolean) => {
-  const supabase = createPublicClient()
+  const supabase = isAdmin ? createServiceClient() : createPublicClient()
   let query = supabase.from('posts').select('*').eq('slug', slug)
   if (!isAdmin) {
     query = query.eq('published', true)
@@ -34,14 +39,13 @@ const getPost = cache(async (slug: string, isAdmin: boolean) => {
 })
 
 // Determine if the current visitor is an authenticated admin.
-// Uses createClient (SSR cookie client). The middleware.ts handles token
-// refresh centrally, so this call is safe and never triggers refresh errors.
+// Uses createClient (SSR cookie client) and checks admin allowlist/role.
 const getIsAdmin = cache(async () => {
   try {
     const supabase = await createClient()
     const { data, error } = await supabase.auth.getUser()
     if (error || !data.user) return false
-    return true
+    return isAdminUser(data.user)
   } catch {
     return false
   }

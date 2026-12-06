@@ -1,4 +1,8 @@
-import { createClient } from '@/lib/supabase/server'
+import {
+  createClient,
+  createServiceClient,
+  isAdminUser,
+} from '@/lib/supabase/server'
 import Link from 'next/link'
 import { Button } from '@/components/ui/button'
 import { PostRow } from './actions'
@@ -6,17 +10,17 @@ import { AdminPostActions } from '@/components/custom/blog/AdminPostActions'
 import { redirect } from 'next/navigation'
 
 export default async function AdminDashboardPage() {
-  const supabase = await createClient()
+  const authClient = await createClient()
 
   const {
-    data: { session },
-  } = await supabase.auth.getSession()
-  const user = session?.user
+    data: { user },
+  } = await authClient.auth.getUser()
 
-  if (!user) {
+  if (!isAdminUser(user)) {
     redirect('/blog/admin/login')
   }
 
+  const supabase = createServiceClient()
   const { data: posts, error } = await supabase
     .from('posts')
     .select('*')

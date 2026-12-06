@@ -33,6 +33,16 @@ export type BlockNoteNode = {
   items?: BlockNoteNode[]
 }
 
+const SAFE_COLOR_REGEX = /^(#[0-9a-f]{3,8}|[a-z]{3,20})$/i
+
+function isSafeUrl(url: string): boolean {
+  return (
+    /^https?:\/\//i.test(url) ||
+    (url.startsWith('/') && !url.startsWith('//')) ||
+    url.startsWith('#')
+  )
+}
+
 interface RenderInlineProps {
   content?: BlockNoteInlineNode[]
 }
@@ -50,10 +60,18 @@ const RenderInline = ({ content }: RenderInlineProps) => {
             const bgColor = inline.styles.backgroundColor
             const textColor = inline.styles.textColor
 
-            if (bgColor && bgColor !== 'default') {
+            if (
+              bgColor &&
+              bgColor !== 'default' &&
+              SAFE_COLOR_REGEX.test(bgColor)
+            ) {
               el = <span style={{ backgroundColor: bgColor }}>{el}</span>
             }
-            if (textColor && textColor !== 'default') {
+            if (
+              textColor &&
+              textColor !== 'default' &&
+              SAFE_COLOR_REGEX.test(textColor)
+            ) {
               el = <span style={{ color: textColor }}>{el}</span>
             }
 
@@ -70,11 +88,7 @@ const RenderInline = ({ content }: RenderInlineProps) => {
           }
 
           if (inline.type === 'link' && inline.href) {
-            const isValidUrl =
-              /^https?:\/\//i.test(inline.href) ||
-              inline.href.startsWith('/') ||
-              inline.href.startsWith('#')
-            const safeHref = isValidUrl ? inline.href : '#'
+            const safeHref = isSafeUrl(inline.href) ? inline.href : '#'
             el = (
               <a
                 href={safeHref}
@@ -253,12 +267,7 @@ export function CustomRenderer({ blocks }: CustomRendererProps) {
             if (level === 5) className = 'text-lg mt-3 mb-2 font-semibold'
             if (level === 6) className = 'text-base mt-3 mb-2 font-semibold'
             const HeadingTag = `h${level}` as
-              | 'h1'
-              | 'h2'
-              | 'h3'
-              | 'h4'
-              | 'h5'
-              | 'h6'
+              'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6'
 
             // Server-side generation of heading ID to avoid layout shifts in TableOfContents
             const textContent = content?.map((c) => c.text || '').join('') || ''
@@ -303,11 +312,11 @@ export function CustomRenderer({ blocks }: CustomRendererProps) {
             return (
               <figure key={id} className={`my-5 flex flex-col ${alignClass}`}>
                 <div style={widthObj} className="relative flex flex-col">
-                  {props?.url && (
+                  {props?.url && isSafeUrl(props.url) && (
                     <>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
-                        src={props?.url}
+                        src={props.url}
                         alt={props?.caption || props?.alt || ''}
                         className="w-full overflow-hidden object-cover"
                       />

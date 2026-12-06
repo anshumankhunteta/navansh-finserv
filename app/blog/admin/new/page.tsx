@@ -1,5 +1,5 @@
 import { PostForm } from '@/components/custom/blog/PostForm'
-import { createClient } from '@/lib/supabase/server'
+import { createClient, isAdminUser } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
 
 export default async function NewPostPage() {
@@ -8,7 +8,7 @@ export default async function NewPostPage() {
     data: { user },
   } = await supabase.auth.getUser()
 
-  if (!user) {
+  if (!isAdminUser(user)) {
     redirect('/blog/admin/login')
   }
 

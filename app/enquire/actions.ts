@@ -2,7 +2,36 @@
 
 import { createServiceClient } from '@/lib/supabase/server'
 import { cookies, headers } from 'next/headers'
+import { isIP } from 'node:net'
 import { z } from 'zod'
+
+function isPrivateOrReservedIP(ip: string): boolean {
+  const lower = ip.toLowerCase()
+  if (
+    lower === '::1' ||
+    lower === '::' ||
+    lower.startsWith('fe80:') ||
+    lower.startsWith('fc') ||
+    lower.startsWith('fd')
+  ) {
+    return true
+  }
+  const parts = ip.split('.').map(Number)
+  if (parts.length === 4 && parts.every((n) => !Number.isNaN(n))) {
+    const [a, b] = parts
+    if (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168)
+    ) {
+      return true
+    }
+  }
+  return false
+}
 
 // Helper: Get country from IP using Vercel headers or fallback API
 async function getCountryFromIP(): Promise<string | null> {
@@ -11,20 +40,33 @@ async function getCountryFromIP(): Promise<string | null> {
     const headersList = await headers()
     const country = headersList.get('x-vercel-ip-country')
 
-    if (country) return country
+    if (country && /^[A-Z]{2}$/i.test(country.trim())) {
+      return country.trim().toUpperCase()
+    }
 
     // Method 2: Fallback for local dev - use free API (rate limited to 45 req/min)
-    const ip =
-      headersList.get('x-forwarded-for')?.split(',')[0].trim() ||
-      headersList.get('x-real-ip')
+    const candidateIp =
+      headersList.get('x-vercel-forwarded-for')?.split(',')[0].trim() ||
+      headersList.get('x-real-ip')?.trim() ||
+      headersList.get('x-forwarded-for')?.split(',')[0].trim()
 
-    if (ip && ip !== '::1' && ip !== '127.0.0.1') {
-      const response = await fetch(`https://ipapi.co/${ip}/country/`, {
-        next: { revalidate: 3600 }, // Cache for 1 hour
-      })
+    if (
+      candidateIp &&
+      isIP(candidateIp) !== 0 &&
+      !isPrivateOrReservedIP(candidateIp)
+    ) {
+      const response = await fetch(
+        `https://ipapi.co/${encodeURIComponent(candidateIp)}/country/`,
+        {
+          next: { revalidate: 3600 }, // Cache for 1 hour
+          signal: AbortSignal.timeout(3000),
+        }
+      )
       if (response.ok) {
-        const countryText = await response.text()
-        return countryText.trim()
+        const countryText = (await response.text()).trim()
+        if (/^[A-Z]{2}$/i.test(countryText)) {
+          return countryText.toUpperCase()
+        }
       }
     }
 
@@ -39,22 +81,16 @@ async function getCountryFromIP(): Promise<string | null> {
 async function getClientIP(): Promise<string> {
   const headersList = await headers()
 
-  // Prioritize Vercel's trusted headers
-  const vercelForwardedFor = headersList.get('x-vercel-forwarded-for')
-  if (vercelForwardedFor) {
-    return vercelForwardedFor.split(',')[0].trim()
-  }
+  const candidates = [
+    headersList.get('x-vercel-forwarded-for')?.split(',')[0].trim(),
+    headersList.get('x-real-ip')?.trim(),
+    headersList.get('x-forwarded-for')?.split(',')[0].trim(),
+  ]
 
-  const forwardedFor = headersList.get('x-forwarded-for')
-  const realIp = headersList.get('x-real-ip')
-
-  // x-forwarded-for can be a comma-separated list, take the first IP
-  if (forwardedFor) {
-    return forwardedFor.split(',')[0].trim()
-  }
-
-  if (realIp) {
-    return realIp
+  for (const candidate of candidates) {
+    if (candidate && isIP(candidate) !== 0) {
+      return candidate
+    }
   }
 
   // Fallback for local development
@@ -70,13 +106,15 @@ function getCountryFlag(countryCode: string): string {
     .join('')
 }
 
-// Helper: Sanitize text input to prevent XSS and injection
+// Helper: Escape Discord markdown special characters in untrusted text
+function escapeDiscordMarkdown(text: string): string {
+  return text.replace(/([\\*_~`>|[\]()])/g, '\\$1')
+}
+
+// Helper: Sanitize text input to prevent HTML/XSS injection
 function sanitizeText(text: string): string {
-  // Strip dangerous HTML/Script tags while preserving valid user characters
-  let cleaned = text.replace(
-    /<(script|iframe|object|embed|form|style)[^>]*>/gi,
-    ''
-  )
+  // Strip any HTML tags while preserving valid user characters
+  let cleaned = text.replace(/<[^>]*>/g, '')
 
   // Normalize multiple spaces to single space
   cleaned = cleaned.replace(/\s+/g, ' ')
@@ -232,9 +270,7 @@ export async function submitEnquiry(
       age: formData.get('age') ? Number(formData.get('age')) : undefined,
       gender: (formData.get('gender') as string) || '',
       contactMethod: formData.getAll('contactMethod') as (
-        | 'whatsapp'
-        | 'call'
-        | 'mail'
+        'whatsapp' | 'call' | 'mail'
       )[],
     }
     const validatedData = enquirySchema.parse(rawData)
@@ -261,32 +297,43 @@ export async function submitEnquiry(
       Date.now() - 48 * 60 * 60 * 1000
     ).toISOString()
 
-    const contactOrParts: string[] = []
-    if (validatedData.phone)
-      contactOrParts.push(`phone.eq.${validatedData.phone}`)
-    if (validatedData.email)
-      contactOrParts.push(`email.eq.${validatedData.email}`)
-
-    // Only run the duplicate check if we have at least one contact detail to match on
-    const existingLeads =
-      contactOrParts.length > 0
-        ? (
-            await supabase
-              .from('leads')
-              .select('id, first_name, last_name, age, gender, created_at')
-              .ilike('first_name', validatedData.firstName)
-              .ilike('last_name', validatedData.lastName)
-              .eq('age', validatedData.age)
-              .eq('gender', validatedData.gender)
-              .or(contactOrParts.join(','))
-              .gte('created_at', fortyEightHoursAgo)
-              .order('created_at', { ascending: false })
-              .limit(1)
-          ).data
+    const validAge =
+      typeof validatedData.age === 'number' && !Number.isNaN(validatedData.age)
+        ? validatedData.age
         : null
+    const validGender = validatedData.gender || null
 
-    if (existingLeads && existingLeads.length > 0) {
-      const existingLead = existingLeads[0]
+    const buildDupBaseQuery = () => {
+      let q = supabase
+        .from('leads')
+        .select('id, created_at')
+        .ilike('first_name', validatedData.firstName)
+        .ilike('last_name', validatedData.lastName)
+        .gte('created_at', fortyEightHoursAgo)
+        .order('created_at', { ascending: false })
+        .limit(1)
+      q = validAge !== null ? q.eq('age', validAge) : q.is('age', null)
+      q = validGender ? q.eq('gender', validGender) : q.is('gender', null)
+      return q
+    }
+
+    let existingLead: { id: string; created_at: string } | null = null
+    if (validatedData.phone) {
+      const { data } = await buildDupBaseQuery().eq(
+        'phone',
+        validatedData.phone
+      )
+      if (data && data.length > 0) existingLead = data[0]
+    }
+    if (!existingLead && validatedData.email) {
+      const { data } = await buildDupBaseQuery().eq(
+        'email',
+        validatedData.email
+      )
+      if (data && data.length > 0) existingLead = data[0]
+    }
+
+    if (existingLead) {
       const resubmitAt = new Date(
         new Date(existingLead.created_at).getTime() + 48 * 60 * 60 * 1000
       ).toLocaleString('en-IN', {
@@ -318,11 +365,11 @@ export async function submitEnquiry(
       }
     }
 
-    // Tier 2: Check for more than 3 submissions from same IP in last hour
+    // Tier 2: Check for more than 30 submissions from same IP in last hour
     const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString()
-    const { data: hourlySubmissions, count: hourlyCount } = await supabase
+    const { count: hourlyCount } = await supabase
       .from('rate_limit_log')
-      .select('id', { count: 'exact' })
+      .select('id', { count: 'exact', head: true })
       .eq('client_ip', clientIP)
       .gte('created_at', oneHourAgo)
 
@@ -333,11 +380,11 @@ export async function submitEnquiry(
       }
     }
 
-    // Tier 3: Check for more than 10 submissions from same IP in last 24 hours
+    // Tier 3: Check for more than 360 submissions from same IP in last 24 hours
     const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
-    const { data: dailySubmissions, count: dailyCount } = await supabase
+    const { count: dailyCount } = await supabase
       .from('rate_limit_log')
-      .select('id', { count: 'exact' })
+      .select('id', { count: 'exact', head: true })
       .eq('client_ip', clientIP)
       .gte('created_at', oneDayAgo)
 
@@ -348,10 +395,8 @@ export async function submitEnquiry(
       }
     }
 
-    // 4. Check for duplicate name (keep existing logic as additional protection)
-
-    // 5. Insert into Supabase leads table
-    const { error } = await supabase
+    // 4. Insert into Supabase leads table
+    const { error: leadInsertError } = await supabase
       .from('leads')
       .insert([
         {
@@ -360,48 +405,50 @@ export async function submitEnquiry(
           email: validatedData.email || null,
           phone: validatedData.phone || null,
           message: validatedData.message || null,
-          age: validatedData.age || null,
-          gender: validatedData.gender || null,
+          age: validAge,
+          gender: validGender,
           contact_method: validatedData.contactMethod,
           country: country,
           persona: persona,
         },
       ])
-      .select()
+      .select('id')
 
-    if (error) {
-      console.error('Supabase error:', error)
+    if (leadInsertError) {
+      console.error('Supabase leads insert error:', leadInsertError)
       return {
         success: false,
         message: 'Failed to submit enquiry. Please try again.',
       }
     }
 
-    // 6. Log successful submission to rate_limit_log
-    await supabase.from('rate_limit_log').insert([
-      {
-        client_ip: clientIP,
-        country: country,
-        fingerprint: fingerprint,
-      },
-    ])
+    // 5. Log successful submission to rate_limit_log
+    const { error: rateLimitError } = await supabase
+      .from('rate_limit_log')
+      .insert([
+        {
+          client_ip: clientIP,
+          country: country,
+          fingerprint: fingerprint,
+        },
+      ])
 
-    if (error) {
-      console.error('Supabase error:', error)
-      return {
-        success: false,
-        message: 'Failed to submit enquiry. Please try again.',
-      }
+    if (rateLimitError) {
+      console.error('Supabase rate_limit_log insert error:', rateLimitError)
     }
 
-    // 4. Send Discord notification
+    // 6. Send Discord notification
     const discordWebhookUrl = process.env.DISCORD_WEBHOOK_URL
     if (discordWebhookUrl) {
       // Helper: Sanitize phone number for links (remove spaces/dashes)
       const rawPhone = validatedData.phone || ''
       const cleanPhone = rawPhone.replace(/\D/g, '')
-      const waLink = `https://wa.me/91${cleanPhone}?text=Hello%20${validatedData.firstName},%20we%20received%20your%20inquiry%20at%20Navansh%20Finserv.`
-      const mailLink = `mailto:${validatedData.email}?subject=Regarding%20your%20inquiry%20at%20Navansh%20Finserv`
+      const waLink = `https://wa.me/91${cleanPhone}?text=${encodeURIComponent(`Hello ${validatedData.firstName}, we received your inquiry at Navansh Finserv.`)}`
+      const safeMailAddress = (validatedData.email || '').replace(
+        /[()\s<>]/g,
+        ''
+      )
+      const mailLink = `mailto:${safeMailAddress}?subject=${encodeURIComponent('Regarding your inquiry at Navansh Finserv')}`
 
       // Helper: Build the "Quick Actions" string based on user selection
       const actionLinks = []
@@ -424,9 +471,15 @@ export async function submitEnquiry(
         if (validatedData.email) actionLinks.push(`[Send Email](${mailLink})`)
       }
 
+      const safeFirstName = escapeDiscordMarkdown(validatedData.firstName)
+      const safeLastName = escapeDiscordMarkdown(validatedData.lastName)
+      const safeMessage = validatedData.message
+        ? escapeDiscordMarkdown(validatedData.message)
+        : null
+      const safePersona = persona ? escapeDiscordMarkdown(persona) : null
+
       const payload = {
-        // 🔔 Ping everyone
-        content: '@everyone',
+        allowed_mentions: { parse: [] },
         embeds: [
           {
             title: 'New Lead Enquiry',
@@ -434,18 +487,18 @@ export async function submitEnquiry(
             fields: [
               {
                 name: '👤 Name',
-                value: `**${validatedData.firstName} ${validatedData.lastName}**`,
+                value: `**${safeFirstName} ${safeLastName}**`,
                 inline: true,
               },
               {
                 name: '🎂 Age',
-                value: validatedData.age ? `${validatedData.age} years` : 'N/A',
+                value: validAge !== null ? `${validAge} years` : 'N/A',
                 inline: true,
               },
               {
                 name: '⚧ Gender',
-                value: validatedData.gender
-                  ? validatedData.gender
+                value: validGender
+                  ? validGender
                       .split('-')
                       .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
                       .join(' ')
@@ -462,7 +515,7 @@ export async function submitEnquiry(
               {
                 name: '📧 Email',
                 value: validatedData.email
-                  ? `[${validatedData.email}](${mailLink})`
+                  ? `[${escapeDiscordMarkdown(validatedData.email)}](${mailLink})`
                   : 'N/A',
                 inline: true,
               },
@@ -475,8 +528,8 @@ export async function submitEnquiry(
               },
               {
                 name: '💬 Message',
-                value: validatedData.message
-                  ? `>>> ${validatedData.message}`
+                value: safeMessage
+                  ? `>>> ${safeMessage}`
                   : '_No message provided_',
                 inline: false,
               },
@@ -495,8 +548,8 @@ export async function submitEnquiry(
               },
               {
                 name: '🧬 Persona',
-                value: persona
-                  ? `**${persona.split(',').join('** → **')}**`
+                value: safePersona
+                  ? `**${safePersona.split(',').join('** → **')}**`
                   : '_Unknown visitor_',
                 inline: false,
               },
@@ -520,6 +573,7 @@ export async function submitEnquiry(
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
+          signal: AbortSignal.timeout(5000),
         })
 
         if (!response.ok) {

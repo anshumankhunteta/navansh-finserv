@@ -19,9 +19,12 @@ CREATE POLICY "Public can view published posts" ON posts
   FOR SELECT
   USING (published = true);
 
--- Authenticated (Admin) full access
-CREATE POLICY "Authenticated full access" ON posts
+-- Only explicit admin users (app_metadata.role = 'admin') have full access.
+-- Also disable public signups in Supabase Auth Dashboard so arbitrary users cannot register.
+-- Migration on existing DB:
+--   DROP POLICY IF EXISTS "Authenticated full access" ON posts;
+CREATE POLICY "Admin full access" ON posts
   FOR ALL
   TO authenticated
-  USING (true)
-  WITH CHECK (true);
+  USING ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin')
+  WITH CHECK ((auth.jwt() -> 'app_metadata' ->> 'role') = 'admin');

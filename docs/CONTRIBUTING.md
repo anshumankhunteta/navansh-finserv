@@ -21,12 +21,12 @@ Welcome! This guide will help you get up and running as a contributor. If you ru
 
 Before you begin, make sure you have access to the following:
 
-| Resource | How to Request |
-|---|---|
-| GitHub Repository | [Request access →](https://github.com/anshumankhunteta/navansh-finserv) |
-| Vercel | [Request access →](https://vercel.com/anshumankhuntetas-projects/navansh-finserv) |
-| Supabase Project | [Request access →](https://supabase.com/dashboard/project/edyrjsphbskqdvwsneek) |
-| Discord / Team Chat | [Join here →](https://discord.gg/YuPpRjzYtA) |
+| Resource            | How to Request                                                                    |
+| ------------------- | --------------------------------------------------------------------------------- |
+| GitHub Repository   | [Request access →](https://github.com/anshumankhunteta/navansh-finserv)           |
+| Vercel              | [Request access →](https://vercel.com/anshumankhuntetas-projects/navansh-finserv) |
+| Supabase Project    | [Request access →](https://supabase.com/dashboard/project/edyrjsphbskqdvwsneek)   |
+| Discord / Team Chat | [Join here →](https://discord.gg/YuPpRjzYtA)                                      |
 
 ---
 
@@ -80,17 +80,19 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY={}
 SUPABASE_SERVICE_ROLE_KEY={}
 DISCORD_WEBHOOK_URL={}
 CRON_SECRET=anything-works-here
+ADMIN_EMAILS=user@email.com
 ```
 
 > ⚠️ **Never commit `.env.local` to version control.** It is already listed in `.gitignore`.
 
-| Variable | Description |
-|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | Your Supabase project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public anon key for client-side access |
-| `SUPABASE_SERVICE_ROLE_KEY` | Service role key for server-side/admin operations |
-| `DISCORD_WEBHOOK_URL` | Webhook URL for Discord notifications |
-| `CRON_SECRET` | A secure random string used to authenticate cron job requests (this can be anything) |
+| Variable                        | Description                                                                                                 |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`      | Your Supabase project URL                                                                                   |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public anon key for client-side access                                                                      |
+| `SUPABASE_SERVICE_ROLE_KEY`     | Service role key for server-side/admin operations                                                           |
+| `DISCORD_WEBHOOK_URL`           | Webhook URL for Discord notifications                                                                       |
+| `CRON_SECRET`                   | A secure random string used to authenticate cron job requests (this can be anything)                        |
+| `ADMIN_EMAILS`                  | Comma-separated email allowlist for `/blog/admin` access (or set `app_metadata.role = 'admin'` in Supabase) |
 
 ---
 
@@ -149,12 +151,12 @@ Each feature directory under `app/` typically contains its own `schema.sql` for 
 
 Each major feature has its own detailed documentation in the `docs/` folder:
 
-| Feature | Doc | Covers |
-|---------|-----|--------|
-| Mutual Fund Screener | [mutual-funds.md](./mutual-funds.md) | Data pipeline, scripts, cron sync, schema, API routes |
-| Financial Calculators | [calculators.md](./calculators.md) | Zustand store, URL sharing, hydration, math utilities |
-| Blog CMS | [blog-cms.md](./blog-cms.md) | Admin auth, BlockNote editor, image uploads, RLS |
-| Enquiry System | [enquiry-system.md](./enquiry-system.md) | Rate limiting, duplicate detection, Discord webhooks |
+| Feature               | Doc                                      | Covers                                                |
+| --------------------- | ---------------------------------------- | ----------------------------------------------------- |
+| Mutual Fund Screener  | [mutual-funds.md](./mutual-funds.md)     | Data pipeline, scripts, cron sync, schema, API routes |
+| Financial Calculators | [calculators.md](./calculators.md)       | Zustand store, URL sharing, hydration, math utilities |
+| Blog CMS              | [blog-cms.md](./blog-cms.md)             | Admin auth, BlockNote editor, image uploads, RLS      |
+| Enquiry System        | [enquiry-system.md](./enquiry-system.md) | Rate limiting, duplicate detection, Discord webhooks  |
 
 > **For agents**: The `navansh-context.md` file in `.agents/rules/` is the compact cheat-sheet automatically injected into AI conversations. The docs above are the detailed references.
 
@@ -171,6 +173,7 @@ Make sure your Supabase instance has the necessary schemas applied. Run the foll
 3. `app/enquire/schema.sql`
 
 > **Tip:** You can run these via the [Supabase Dashboard SQL Editor](https://supabase.com/dashboard) or using the Supabase CLI:
+>
 > ```bash
 > supabase db push
 > ```
@@ -179,17 +182,19 @@ Make sure your Supabase instance has the necessary schemas applied. Run the foll
 
 ## Development Workflow
 
->We encourage AI use. Use any Agentic IDE (Cursor, [Antigravity](https://antigravity.google/), Kiro, etc.) to help you with the development process, but be mindful and always provide enough context to the agent. Always verify AI code before pushing. There are context files present in the repo for your agent!
+> We encourage AI use. Use any Agentic IDE (Cursor, [Antigravity](https://antigravity.google/), Kiro, etc.) to help you with the development process, but be mindful and always provide enough context to the agent. Always verify AI code before pushing. There are context files present in the repo for your agent!
 
 We follow a standard feature-branch workflow:
 
 1. **Sync with main** before starting any new work:
+
    ```bash
    git checkout main
    git pull origin main
    ```
 
 2. **Create a feature branch** using a descriptive name:
+
    ```bash
    git checkout -b feat/your-feature-name
    # or for fixes:
@@ -221,7 +226,7 @@ We follow a standard feature-branch workflow:
 2. Run `pnpm lint` and fix any issues.
 3. Open a Pull Request with:
    - A clear title describing the change.
-   - A short description of *what* changed and *why*.
+   - A short description of _what_ changed and _why_.
    - Screenshots or recordings for any UI changes.
 4. Request a review from a team lead.
 5. Address review feedback and re-request review once resolved.
@@ -232,7 +237,7 @@ We follow a standard feature-branch workflow:
 
 ## Getting Help
 
->Ask your AI agent for local setup related questions, this file should have enough context :)
+> Ask your AI agent for local setup related questions, this file should have enough context :)
 
 If you're stuck or have questions:
 

@@ -36,10 +36,10 @@ CREATE TABLE IF NOT EXISTS rate_limit_log (
 CREATE INDEX IF NOT EXISTS idx_rate_limit_ip_time ON rate_limit_log(client_ip, created_at DESC);
 
 -- Enable Row Level Security (RLS)
+-- rate_limit_log is written/read exclusively via the server-side service role key.
+-- Do NOT grant public anon/authenticated INSERT policies on rate_limit_log.
 ALTER TABLE rate_limit_log ENABLE ROW LEVEL SECURITY;
 
--- Create policy that allows anyone to insert (for rate limiting checks)
-CREATE POLICY "allow_public_rate_limit_inserts" ON rate_limit_log
-  FOR INSERT
-  WITH CHECK (true);
+-- Migration for existing databases:
+-- DROP POLICY IF EXISTS "allow_public_rate_limit_inserts" ON rate_limit_log;
 
