@@ -79,7 +79,7 @@ export default function Navansh({
           id="path2"
           d="m 205.23351,210.56356 -9.0166,20.45924 -30.83009,-9e-5 -63.66388,-98.00794 -52.015769,98.00106 H 20.012491 L 99.465446,82.41333 179.5195,207.40096 190.01884,186.59583 Z"
           style={{
-            fill: 'var(--primary-foreground)',
+            fill: 'var(--foreground)',
             fillOpacity: 1,
             fillRule: 'nonzero',
             stroke: 'none',
@@ -101,7 +101,7 @@ export default function Navansh({
           id="path4"
           d="m 213.10494,144.50607 16.7869,25.6601 44.23879,-86.047267 -23.78112,-10.777632 z"
           style={{
-            fill: 'var(--primary-foreground)',
+            fill: 'var(--foreground)',
             fillOpacity: 1,
             fillRule: 'nonzero',
             stroke: 'none',
@@ -114,7 +114,7 @@ export default function Navansh({
           transform="matrix(1.3357927,0,0,-1.3068551,275.57435,51.346372)"
           clipPath="url(#navansh-clip-path)"
           style={{
-            fill: 'var(--primary-foreground)',
+            fill: 'var(--foreground)',
             fillOpacity: 1,
             fillRule: 'nonzero',
             stroke: 'none',

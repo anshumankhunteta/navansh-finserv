@@ -28,7 +28,7 @@ export default function PrivacyPage() {
               Privacy Policy
             </h1>
             <p className="text-muted-foreground">
-              Last updated: 20 February 2026
+              Last updated: 2 January 2027
             </p>
           </div>
         </div>
@@ -61,15 +61,19 @@ export default function PrivacyPage() {
                   including:
                 </p>
                 <ul className="text-muted-foreground list-disc space-y-2 pl-6">
-                  <li>Name, email address, and phone number</li>
+                  <li>
+                    Full name, email address, and mobile number submitted
+                    through our enquiry form
+                  </li>
+                  <li>Selected enquiry topic and preferred contact method</li>
+                  <li>
+                    Consent timestamp and privacy policy version for DPDP Act
+                    2023 compliance
+                  </li>
                   <li>
                     Financial information necessary to provide our services
                   </li>
                   <li>Communication preferences and correspondence with us</li>
-                  <li>Information submitted through our contact forms</li>
-                  <li>
-                    Information submitted through our enquiry and contact forms
-                  </li>
                 </ul>
                 <p className="text-muted-foreground mt-4 leading-relaxed">
                   Financial calculator inputs (e.g. SIP amounts, ages, sum
@@ -91,7 +95,6 @@ export default function PrivacyPage() {
                 </p>
                 <ul className="text-muted-foreground list-disc space-y-2 pl-6">
                   <li>Provide, maintain, and improve our financial services</li>
-                  <li>Process your requests and respond to your inquiries</li>
                   <li>Process your requests and respond to your enquiries</li>
                   <li>Send you service-related communications and updates</li>
                   <li>
@@ -101,8 +104,9 @@ export default function PrivacyPage() {
                     Provide personalized financial advice and recommendations
                   </li>
                   <li>
-                    Forward your enquiry details to our team via an internal
-                    notification system (Discord webhook) for prompt follow-up
+                    Forward your enquiry details to our advisory team via our
+                    internal notification channels (Discord webhook and/or
+                    Telegram Bot) for prompt follow-up
                   </li>
                 </ul>
               </div>
@@ -174,11 +178,14 @@ export default function PrivacyPage() {
                   automatically cleared when you close your browser tab. We also
                   use essential authentication cookies issued by Supabase for
                   secure admin access — these are HttpOnly and never exposed to
-                  client-side scripts. We do{' '}
+                  client-side scripts — and a lightweight first-party context
+                  cookie (
+                  <code className="text-foreground">navansh_persona</code>) to
+                  remember the service category you navigated from when
+                  submitting an enquiry. We do{' '}
                   <strong className="text-foreground">not</strong> use
                   third-party analytics cookies, advertising cookies, or any
-                  tracking pixels. No consent banner is required as we collect
-                  no non-essential cookies.
+                  tracking pixels.
                 </p>
               </div>
               <div>
@@ -186,11 +193,7 @@ export default function PrivacyPage() {
                   8. Compliance with Indian Laws
                 </h2>
                 <p className="text-muted-foreground leading-relaxed">
-                  This Privacy Policy complies with the Information Technology
-                  Act, 2000 and the Information Technology (Reasonable Security
-                  Practices and Procedures and Sensitive Personal Data or
-                  Information) Rules, 2011 of India. This Privacy Policy is
-                  framed in accordance with the{' '}
+                  This Privacy Policy is framed in accordance with the{' '}
                   <strong className="text-foreground">
                     Digital Personal Data Protection (DPDP) Act, 2023
                   </strong>
@@ -220,8 +223,7 @@ export default function PrivacyPage() {
                 </Link>
                 <p className="text-muted-foreground leading-relaxed">
                   If you have any questions about this Privacy Policy or our
-                  data practices, please contact us. data practices, please
-                  contact us. You may also review our{' '}
+                  data practices, please contact us. You may also review our{' '}
                   <Link href="/terms" className="text-primary hover:underline">
                     Terms of Service
                   </Link>{' '}

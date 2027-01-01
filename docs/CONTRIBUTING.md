@@ -79,6 +79,8 @@ NEXT_PUBLIC_SUPABASE_URL={}
 NEXT_PUBLIC_SUPABASE_ANON_KEY={}
 SUPABASE_SERVICE_ROLE_KEY={}
 DISCORD_WEBHOOK_URL={}
+TELEGRAM_BOT_TOKEN={}
+TELEGRAM_CHAT_ID={}
 CRON_SECRET=anything-works-here
 ADMIN_EMAILS=user@email.com
 ```
@@ -91,6 +93,8 @@ ADMIN_EMAILS=user@email.com
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Public anon key for client-side access                                                                      |
 | `SUPABASE_SERVICE_ROLE_KEY`     | Service role key for server-side/admin operations                                                           |
 | `DISCORD_WEBHOOK_URL`           | Webhook URL for Discord notifications                                                                       |
+| `TELEGRAM_BOT_TOKEN`            | Optional Telegram Bot API token for backup lead notifications                                               |
+| `TELEGRAM_CHAT_ID`              | Optional Telegram chat/channel ID paired with `TELEGRAM_BOT_TOKEN`                                          |
 | `CRON_SECRET`                   | A secure random string used to authenticate cron job requests (this can be anything)                        |
 | `ADMIN_EMAILS`                  | Comma-separated email allowlist for `/blog/admin` access (or set `app_metadata.role = 'admin'` in Supabase) |
 
@@ -151,12 +155,12 @@ Each feature directory under `app/` typically contains its own `schema.sql` for 
 
 Each major feature has its own detailed documentation in the `docs/` folder:
 
-| Feature               | Doc                                      | Covers                                                |
-| --------------------- | ---------------------------------------- | ----------------------------------------------------- |
-| Mutual Fund Screener  | [mutual-funds.md](./mutual-funds.md)     | Data pipeline, scripts, cron sync, schema, API routes |
-| Financial Calculators | [calculators.md](./calculators.md)       | Zustand store, URL sharing, hydration, math utilities |
-| Blog CMS              | [blog-cms.md](./blog-cms.md)             | Admin auth, BlockNote editor, image uploads, RLS      |
-| Enquiry System        | [enquiry-system.md](./enquiry-system.md) | Rate limiting, duplicate detection, Discord webhooks  |
+| Feature               | Doc                                      | Covers                                                             |
+| --------------------- | ---------------------------------------- | ------------------------------------------------------------------ |
+| Mutual Fund Screener  | [mutual-funds.md](./mutual-funds.md)     | Data pipeline, scripts, cron sync, schema, API routes              |
+| Financial Calculators | [calculators.md](./calculators.md)       | Zustand store, URL sharing, hydration, math utilities              |
+| Blog CMS              | [blog-cms.md](./blog-cms.md)             | Admin auth, BlockNote editor, image uploads, RLS                   |
+| Enquiry System        | [enquiry-system.md](./enquiry-system.md) | Validation, DPDP consent, rate limiting, Discord/Telegram webhooks |
 
 > **For agents**: The `navansh-context.md` file in `.agents/rules/` is the compact cheat-sheet automatically injected into AI conversations. The docs above are the detailed references.
 
