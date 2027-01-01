@@ -111,13 +111,21 @@ export default function Navbar() {
     <header
       className={`border-border/40 bg-background/95 supports-backdrop-filter:bg-primary/20 sticky top-0 z-50 w-full border-b backdrop-blur transition-transform duration-300 ${hidden ? '-translate-y-full' : 'translate-y-0'}`}
     >
-      <div className="max-w-10xl container mx-auto flex h-16 items-center justify-between px-4 md:px-6">
+      <div className="max-w-10xl container mx-auto flex h-16 items-center justify-between gap-2 px-3 min-[360px]:px-4 md:px-6">
         {/* Logo */}
-        <Link href="/" className="flex w-xs items-baseline justify-start gap-2">
-          <Navansh height={24} />
-          <span className="text-2xl font-bold tracking-tight whitespace-nowrap">
+        <Link
+          href="/"
+          className="flex min-w-0 items-baseline justify-start gap-1.5 min-[360px]:gap-2 md:w-xs"
+        >
+          <Navansh
+            height={24}
+            className="h-5 w-auto shrink-0 min-[360px]:h-6"
+          />
+          <span className="truncate text-base font-bold tracking-tight min-[320px]:text-lg min-[360px]:text-2xl">
             Navansh{' '}
-            <span className="text-primary inline-block w-28">{pageTitle}</span>
+            <span className="text-primary inline md:inline-block md:w-28">
+              {pageTitle}
+            </span>
           </span>
         </Link>
 
@@ -152,7 +160,7 @@ export default function Navbar() {
         </div>
 
         {/* Mobile Menu */}
-        <div className="flex items-center gap-2 md:hidden">
+        <div className="flex shrink-0 items-center gap-1 min-[360px]:gap-2 md:hidden">
           <ThemeToggle />
           <Sheet open={isOpen} onOpenChange={setIsOpen}>
             <SheetTrigger asChild>
@@ -163,7 +171,7 @@ export default function Navbar() {
             </SheetTrigger>
             <SheetContent
               side="right"
-              className="flex w-[300px] flex-col gap-0 p-0 sm:w-[350px]"
+              className="flex w-[300px] max-w-full flex-col gap-0 p-0 sm:w-[350px]"
             >
               <SheetTitle className="sr-only">Navigation Menu</SheetTitle>
               <SheetDescription className="sr-only">
@@ -174,8 +182,8 @@ export default function Navbar() {
               <div className="mt-6 p-6 pb-4">
                 <SheetClose asChild>
                   <Link href="/" className="group flex items-center gap-3">
-                    <Navansh height={45} />
-                    <div>
+                    <Navansh height={45} className="shrink-0" />
+                    <div className="min-w-0">
                       <span className="block text-xl font-bold">
                         Navansh <span className="text-primary">Finserv</span>
                       </span>
