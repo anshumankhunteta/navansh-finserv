@@ -39,7 +39,7 @@ TypeScript | React 19 / Next.js 16.1.7+ (App Router) | TailwindCSS 4 | Supabase 
 | Name | Type | Purpose |
 |------|------|---------|
 | `useCalculatorStore` | Zustand Store | Centralized, persistent state for all 6 calculators; handles complex URL parse/serialize logic. |
-| `ContactForm` | Client Component | Reusable RHF + Server Action enquiry form featuring confetti & rate-limiting logic. |
+| `ContactForm` | Client Component | Reusable RHF + Server Action enquiry form with DPDP Act 2023 consent, topic selector, dynamic contact fields, and honeypot protection. |
 | `RefractiveContainer` | Client Component | Reusable Framer Motion wrapper adding glow, blur, and scroll-reveal effects to containers. |
 | `cn` | Utility function | Safe merging of conditional Tailwind classes (`clsx` + `twMerge`). |
 | `AuthGuard` | Client Component | Wrapper validating Supabase sessions to protect admin routes on the client side. |
@@ -47,7 +47,7 @@ TypeScript | React 19 / Next.js 16.1.7+ (App Router) | TailwindCSS 4 | Supabase 
 ## Feature Inventory
 - Landing Page: High-conversion hero, bento-grid services, animated calculator preview — `app/page.tsx`
 - Financial Calculators: SIP, FD, SWP, HLV, Education, Mediclaim calculators with URL-sharing capabilities — `lib/calculator-store.ts` & `components/custom/calculators`
-- Contact/Enquiry Flow: Rate-limited server action submissions with confetti success state — `components/custom/ContactForm.tsx` & `app/enquire`
+- Contact/Enquiry Flow: Minimal lead capture form with DPDP consent logging, honeypot, rate limiting, and Discord/Telegram notifications — `components/custom/ContactForm.tsx`, `lib/enquire-constants.ts`, & `app/enquire`
 - Blog/CMS: Blogs and Articles Page. Admin dashboard with native image upload and Supabase auth guard — `app/blog/admin`
 - Mutual Fund Screener: Full-featured fund discovery tool at `/mf` with search, category/AMC filters, virtualized table, NAV chart modal, and scheme detail pages (`/mf/[schemeCode]`). Data pipeline: `seed-mf.ts` (discovery) → `backfill-returns.ts` (full history + pruning) → `/api/mf/sync` (daily cron). Schema in `app/mf/schema.sql`; shared types + CAGR logic in `lib/mf-utils.ts`.
 
@@ -55,7 +55,7 @@ TypeScript | React 19 / Next.js 16.1.7+ (App Router) | TailwindCSS 4 | Supabase 
 - Zustand `persist` uses `sessionStorage`. Client components reading the store MUST call `useHydrateStore()` first to avoid SSR hydration mismatch.
 - Form submissions with RHF require calling `handleSubmit` to trigger client validation, then dispatching the form data to the Server Action inside `startTransition()`.
 - Calculator sharing works by encoding the entire calculator state into URL search params (e.g. `?calc=sip&amt=10000`), handled uniquely by functions in `calculator-store.ts`.
-- The success confetti effect in `ContactForm.tsx` has a strict 10-use limit per session tracked in `sessionStorage` (`confettiCount`).
+- **Enquiry consent versioning**: Keep `PRIVACY_POLICY_VERSION` in `lib/enquire-constants.ts` in sync with `app/privacy/page.tsx` whenever the privacy policy changes materially (`leads.consent_version` records what users accepted).
 - Always use `lib/supabase/server.ts` for database access in Server Components/Actions, never the standard `@supabase/supabase-js` client directly.
 - **Blog admin authorization**: All `/blog/admin` routes and Server Actions must enforce `requireAdminUser()` / `isAdminUser()` from `lib/supabase/server.ts` (checks `app_metadata.role === 'admin'` or `ADMIN_EMAILS` allowlist) rather than trusting any authenticated Supabase session.
 - **MF dead-fund pruning**: Both `backfill-returns.ts` and `/api/mf/sync` check the latest NAV date from the API response (`data.data[0].date`). If it is older than `STALE_MONTHS` (default 6, defined at the top of each file), the fund is deleted from `mf_nav` and `mf_schemes` before any upserts. Adjust the constant in both files to change the threshold.

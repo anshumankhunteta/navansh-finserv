@@ -58,17 +58,14 @@ export function EnquireContent() {
 
   return (
     <div className="flex flex-col">
-      <div className="container mx-auto px-6 lg:px-8">
-        <section className="py-8 md:py-12">
-          <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="mx-auto max-w-3xl text-center"></div>
-          </div>
-        </section>
-
-        <div className="mx-auto grid w-full grid-cols-1 gap-3 xl:grid-cols-2 xl:gap-24">
+      <div className="container mx-auto px-4 pt-6 sm:px-6 md:pt-10 lg:px-8">
+        <div className="mx-auto grid w-full grid-cols-1 items-start gap-8 xl:grid-cols-2 xl:gap-16">
           {/* Contact Form */}
           <div className="mx-auto w-full">
-            <ContactForm externalMessage={consultMessage} />
+            <ContactForm
+              externalMessage={consultMessage}
+              initialService={service ?? undefined}
+            />
           </div>
           {/* Calculator(s) */}
           <div className="mx-auto w-full pb-12">
@@ -81,15 +78,15 @@ export function EnquireContent() {
           </div>
         </div>
       </div>
-      <section className="py-16">
+      <section className="py-12 md:py-16">
         <div className="container mx-auto px-4 text-center sm:px-6 lg:px-8">
-          <h2 className="text-primary mb-4 text-3xl font-bold">
-            <span className="text-primary-foreground">Contact us </span>
+          <h2 className="text-primary mb-3 text-2xl font-bold md:text-3xl">
+            <span className="text-foreground">Contact us </span>
             Directly
           </h2>
-          <p className="text-muted-foreground mx-auto mb-6 max-w-2xl text-lg">
-            Don&apos;t want to share your data? Visit our contact page to get in
-            touch with us.
+          <p className="text-muted-foreground mx-auto mb-6 max-w-2xl text-base">
+            Prefer reaching out directly? Call, email, or message us from our
+            contact page.
           </p>
           <div className="flex items-center justify-center gap-4">
             <Button asChild variant="link" size="lg">

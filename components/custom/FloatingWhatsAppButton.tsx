@@ -19,8 +19,8 @@ export function FloatingWhatsAppButton() {
   const buttonRef = useRef<HTMLDivElement>(null)
   const contactPhone = process.env.NEXT_PUBLIC_PHONE_NUMBER || ''
 
-  // Hide button on contact page
-  const shouldHide = pathname === '/contact'
+  // Hide button on contact and enquire pages to avoid redundant CTAs / overlap
+  const shouldHide = pathname === '/contact' || pathname === '/enquire'
 
   useEffect(() => {
     const hidden = localStorage.getItem(STORAGE_KEY)

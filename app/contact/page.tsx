@@ -63,9 +63,7 @@ export default function ContactPage() {
             <div className="bg-secondary mx-auto flex h-[120px] w-[120px] items-center justify-center rounded-full">
               <Navansh
                 height={50}
-                style={
-                  { '--primary-foreground': '#eeeeee' } as React.CSSProperties
-                }
+                style={{ '--foreground': '#eeeeee' } as React.CSSProperties}
               />
             </div>
             <h2 className="mb-8 text-center text-2xl font-bold tracking-widest">

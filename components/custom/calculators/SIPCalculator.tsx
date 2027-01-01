@@ -221,7 +221,7 @@ export function SIPCalculator({ onConsult }: SIPCalculatorProps) {
           onClick={() => setSip({ goalMode: !goalMode })}
           className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-2 text-sm font-medium transition-all ${
             !goalMode
-              ? 'bg-primary/70 text-foreground shadow-sm'
+              ? 'bg-primary text-primary-foreground shadow-sm'
               : 'text-muted-foreground hover:text-foreground'
           }`}
         >
@@ -501,7 +501,7 @@ export function SIPCalculator({ onConsult }: SIPCalculatorProps) {
           <div className="mb-5 text-center">
             <p className="text-muted-foreground mb-1 text-sm">
               Total value after {timePeriod} years (by{' '}
-              <span className="text-destructive">
+              <span className="text-foreground font-semibold">
                 {currentYear + timePeriod}
               </span>
               )
@@ -565,7 +565,9 @@ export function SIPCalculator({ onConsult }: SIPCalculatorProps) {
         <div className="mb-5 text-center">
           <p className="text-muted-foreground mb-1 text-sm">
             To reach {formatINRCompact(targetAmount)} in {timePeriod} years (by{' '}
-            <span className="text-destructive">{currentYear + timePeriod}</span>
+            <span className="text-foreground font-semibold">
+              {currentYear + timePeriod}
+            </span>
             ), you need
           </p>
           <p className="text-primary text-2xl font-bold md:text-3xl">

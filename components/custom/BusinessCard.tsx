@@ -37,7 +37,7 @@ export default function BusinessCard({
         <div>
           <Navansh
             height={48}
-            style={{ '--primary-foreground': '#eeeeee' } as React.CSSProperties}
+            style={{ '--foreground': '#eeeeee' } as React.CSSProperties}
           />
         </div>
 

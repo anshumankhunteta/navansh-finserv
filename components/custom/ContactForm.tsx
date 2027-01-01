@@ -1,18 +1,27 @@
 'use client'
 
 import { submitEnquiry } from '@/app/enquire/actions'
-import confetti from 'canvas-confetti'
 import {
+  isValidServiceTopic,
+  SERVICE_TOPICS,
+  type ServiceTopicValue,
+} from '@/lib/enquire-constants'
+import { cn } from '@/lib/utils'
+import {
+  Check,
   CheckCircle2,
   ChevronDown,
   Loader2,
   Mail,
+  MessageCircle,
   Phone,
-  Sparkles,
+  ShieldCheck,
   X,
 } from 'lucide-react'
+import Link from 'next/link'
 import { startTransition, useActionState, useEffect, useState } from 'react'
 import { useForm } from 'react-hook-form'
+import Whatsapp from '../icons/Whatsapp'
 import { Button } from '../ui/button'
 import {
   DropdownMenu,
@@ -21,79 +30,51 @@ import {
   DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
 
-type FormData = {
-  firstName: string
-  lastName: string
+type ContactMethod = 'whatsapp' | 'call' | 'mail'
+
+type FormValues = {
+  fullName: string
+  serviceTopic: ServiceTopicValue | ''
+  contactMethod: ContactMethod[]
   phone: string
   email: string
   message: string
-  age?: number
-  gender?: 'male' | 'female' | 'other' | 'prefer-not-to-say' | ''
-  contactMethod: ('whatsapp' | 'call' | 'mail')[]
+  consent: boolean
 }
+
+const CONTACT_OPTIONS: {
+  value: ContactMethod
+  label: string
+  icon: React.ComponentType<{ className?: string }>
+}[] = [
+  { value: 'whatsapp', label: 'WhatsApp', icon: MessageCircle },
+  { value: 'call', label: 'Phone Call', icon: Phone },
+  { value: 'mail', label: 'Email', icon: Mail },
+]
+
+const MESSAGE_MAX_LENGTH = 500
 
 interface ContactFormProps {
   externalMessage?: string
+  initialService?: string
 }
 
-export function ContactForm({ externalMessage }: ContactFormProps) {
+export function ContactForm({
+  externalMessage,
+  initialService,
+}: ContactFormProps) {
   const [actionState, formAction, isPending] = useActionState(
     submitEnquiry,
     null
   )
+  const [submittedRef, setSubmittedRef] = useState<string | null>(null)
   const [showSuccessCard, setShowSuccessCard] = useState(false)
-  const [countdown, setCountdown] = useState(60) // 60 seconds = 1 minute rate limit
-  const [confettiCount, setConfettiCount] = useState(0)
 
-  // Load persisted state from sessionStorage on mount
-  useEffect(() => {
-    const savedEndTime = sessionStorage.getItem('successCardEndTime')
-    const savedConfettiCount = sessionStorage.getItem('confettiCount')
-
-    if (savedConfettiCount) {
-      setConfettiCount(parseInt(savedConfettiCount, 10))
-    }
-
-    if (savedEndTime) {
-      const endTime = parseInt(savedEndTime, 10)
-      const now = Date.now()
-      const remaining = Math.ceil((endTime - now) / 1000)
-
-      if (remaining > 0) {
-        setShowSuccessCard(true)
-        setCountdown(remaining)
-      } else {
-        // Clear expired state
-        sessionStorage.removeItem('successCardEndTime')
-        sessionStorage.removeItem('confettiCount')
-      }
-    }
-  }, [])
-
-  // Countdown timer effect
-  useEffect(() => {
-    if (!showSuccessCard) return
-
-    const timer = setInterval(() => {
-      setCountdown((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer)
-          sessionStorage.removeItem('successCardEndTime')
-          return 0 // Stop at 0 instead of resetting
-        }
-        return prev - 1
-      })
-    }, 1000)
-
-    return () => clearInterval(timer)
-  }, [showSuccessCard])
-
-  // Reset form and clear success card
-  const resetForm = () => {
-    setShowSuccessCard(false)
-    sessionStorage.removeItem('successCardEndTime')
-    setCountdown(60)
-  }
+  const defaultTopic: ServiceTopicValue | '' = isValidServiceTopic(
+    initialService
+  )
+    ? initialService
+    : ''
 
   const {
     register,
@@ -102,143 +83,125 @@ export function ContactForm({ externalMessage }: ContactFormProps) {
     setValue,
     formState: { errors },
     reset,
-  } = useForm<FormData>({
+  } = useForm<FormValues>({
     defaultValues: {
-      firstName: '',
-      lastName: '',
+      fullName: '',
+      serviceTopic: defaultTopic,
+      contactMethod: ['whatsapp'],
       phone: '',
       email: '',
       message: '',
-      age: undefined,
-      gender: '',
-      contactMethod: [],
+      consent: false,
     },
   })
+
+  // Keep topic synced if URL query param changes
+  useEffect(() => {
+    if (isValidServiceTopic(initialService)) {
+      setValue('serviceTopic', initialService)
+    }
+  }, [initialService, setValue])
 
   // Auto-inject external message (from calculator consult buttons)
   useEffect(() => {
     if (externalMessage) {
-      setValue('message', externalMessage)
+      setValue('message', externalMessage.slice(0, MESSAGE_MAX_LENGTH), {
+        shouldValidate: true,
+      })
     }
   }, [externalMessage, setValue])
 
-  const contactMethod = watch('contactMethod')
-  const email = watch('email')
-  const phone = watch('phone')
-
-  // Determine if email is required
-  const isEmailRequired = contactMethod?.includes('mail')
-  // Determine if phone is required
-  const isPhoneRequired =
-    contactMethod?.includes('whatsapp') || contactMethod?.includes('call')
-
-  // Check if form is valid for submission
-  const isFormValid = () => {
-    if (!contactMethod || contactMethod.length === 0) return false
-    if (isEmailRequired && (!email || email.trim() === '')) return false
-    if (isPhoneRequired && (!phone || phone.trim() === '')) return false
-    return true
-  }
+  const contactMethod = watch('contactMethod') || []
+  const serviceTopic = watch('serviceTopic') || ''
+  const messageValue = watch('message') || ''
+  const needsPhone =
+    contactMethod.includes('whatsapp') || contactMethod.includes('call')
+  const needsEmail = contactMethod.includes('mail')
 
   // React to server action state changes
   useEffect(() => {
     if (!actionState) return
-
     if (actionState.success) {
-      // Trigger confetti animation safely
-      try {
-        confetti({
-          particleCount: 100,
-          spread: 70,
-          origin: { y: 0.6 },
-          colors: ['#52c77d', '#60a5fa', '#f472b6'],
-        })
-      } catch (e) {
-        console.error('Confetti animation failed', e)
-      }
-      reset()
-
-      // Show success card and persist end time in sessionStorage
-      const endTime = Date.now() + 60 * 1000 // 60 seconds from now
-      sessionStorage.setItem('successCardEndTime', endTime.toString())
+      setSubmittedRef(actionState.referenceId ?? null)
       setShowSuccessCard(true)
-      setCountdown(60)
-    }
-  }, [actionState, reset])
-
-  // Handle confetti button click
-  const triggerConfetti = () => {
-    if (confettiCount >= 10) return // Max 10 uses
-
-    try {
-      confetti({
-        particleCount: 100,
-        spread: 70,
-        origin: { y: 0.6 },
-        colors: ['#52c77d', '#60a5fa', '#f472b6'],
+      reset({
+        fullName: '',
+        serviceTopic: defaultTopic,
+        contactMethod: ['whatsapp'],
+        phone: '',
+        email: '',
+        message: '',
+        consent: false,
       })
-    } catch (e) {
-      console.error('Confetti animation failed', e)
     }
+  }, [actionState, reset, defaultTopic])
 
-    const newCount = confettiCount + 1
-    setConfettiCount(newCount)
-    sessionStorage.setItem('confettiCount', newCount.toString())
+  const resetToNewEnquiry = () => {
+    setShowSuccessCard(false)
+    setSubmittedRef(null)
   }
 
-  // If success card is showing, render that instead of the form
+  const businessPhone = process.env.NEXT_PUBLIC_PHONE_NUMBER || ''
+  const whatsappDirectLink = businessPhone
+    ? `https://wa.me/${businessPhone.replace(/\D/g, '')}?text=${encodeURIComponent(
+        submittedRef
+          ? `Hello Navansh Finserv, I just submitted enquiry #${submittedRef}.`
+          : 'Hello Navansh Finserv, I would like to discuss my enquiry.'
+      )}`
+    : null
+
   if (showSuccessCard) {
     return (
-      <div className="mx-auto w-full max-w-3xl">
-        <div
-          id="contact-form"
-          className="bg-secondary/10 border-primary/40 h-full rounded-2xl border p-12 text-center"
-        >
-          <div className="mb-6 flex justify-center">
-            <div className="bg-primary/10 rounded-full p-6">
-              <CheckCircle2 className="text-primary h-16 w-16" />
-            </div>
+      <div
+        id="contact-form"
+        className="border-border bg-card mx-auto w-full max-w-2xl rounded-2xl border p-8 text-center shadow-sm sm:p-10"
+      >
+        <div className="mb-5 flex justify-center">
+          <div className="bg-primary/10 rounded-full p-4">
+            <CheckCircle2 className="text-primary h-12 w-12" />
           </div>
-          <h2 className="text-primary mb-3 text-2xl font-bold">
-            Enquiry Submitted Successfully!
-          </h2>
-          <p className="text-muted-foreground mb-6 text-lg">
-            Thank you for reaching out. Our team will review your enquiry and
-            get back to you soon.
-          </p>
+        </div>
+        <h2 className="text-foreground mb-2 text-2xl font-bold tracking-tight">
+          Enquiry Received
+        </h2>
+        <p className="text-muted-foreground mx-auto mb-6 max-w-md text-sm leading-relaxed sm:text-base">
+          Thank you for reaching out to Navansh Finserv. Our advisory team will
+          review your enquiry and respond within{' '}
+          <span className="text-foreground font-medium">24 business hours</span>
+          .
+        </p>
 
-          {/* Fun confetti button */}
-          <div className="mb-6">
-            <button
-              onClick={triggerConfetti}
-              disabled={confettiCount >= 10}
-              className={`inline-flex items-center gap-2 rounded-lg px-6 py-3 font-medium transition-all ${
-                confettiCount >= 10
-                  ? 'bg-muted text-muted-foreground cursor-not-allowed opacity-50'
-                  : 'bg-primary text-primary-foreground hover:bg-primary/90 hover:scale-105 active:scale-95'
-              }`}
-              title={
-                confettiCount >= 10
-                  ? 'Max confetti reached!'
-                  : 'Trigger confetti celebration'
-              }
-            >
-              <Sparkles className="h-5 w-5" />
-              {confettiCount >= 10
-                ? 'Confetti Depleted'
-                : `Celebrate Again (${10 - confettiCount} left)`}
-            </button>
+        {submittedRef && (
+          <div className="bg-muted/60 border-border mx-auto mb-6 inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm">
+            <span className="text-muted-foreground">Reference ID:</span>
+            <span className="text-foreground font-mono font-semibold">
+              #{submittedRef}
+            </span>
           </div>
+        )}
 
-          <div className="bg-background dark:bg-background/50 rounded-xl p-4">
-            <p className="text-muted-foreground text-sm">
-              You can submit another enquiry in{' '}
-              <span className="text-primary font-semibold">{countdown}s</span>
-            </p>
-            <Button onClick={resetForm} variant="link" disabled={countdown > 0}>
-              Submit Another Query
+        <div className="flex flex-col items-center justify-center gap-3 sm:flex-row">
+          {whatsappDirectLink && (
+            <Button asChild size="lg" className="w-full sm:w-auto">
+              <Link
+                href={whatsappDirectLink}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <Whatsapp className="h-4 w-4" />
+                Message us on WhatsApp
+              </Link>
             </Button>
-          </div>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="lg"
+            onClick={resetToNewEnquiry}
+            className="w-full sm:w-auto"
+          >
+            Submit Another Enquiry
+          </Button>
         </div>
       </div>
     )
@@ -247,376 +210,446 @@ export function ContactForm({ externalMessage }: ContactFormProps) {
   return (
     <div
       id="contact-form"
-      className={`mx-auto mb-16 w-full max-w-3xl ${showSuccessCard ? 'hidden' : 'block'}`}
+      className="border-border bg-card mx-auto mb-10 w-full max-w-2xl rounded-2xl border p-6 shadow-sm sm:p-8"
     >
-      <h1 className="text-primary mb-4 text-center text-2xl font-bold md:text-3xl">
-        Send us your Query
-      </h1>
-      <p className="text-muted-foreground mb-6 text-center text-sm">
-        We&apos;ll personally review it and get back to you.
-      </p>
+      <div className="mb-6">
+        <h1 className="text-foreground text-2xl font-bold tracking-tight md:text-3xl">
+          Request a Consultation
+        </h1>
+        <p className="text-muted-foreground mt-1.5 text-sm">
+          Share a few details and an advisor will reach out personally.
+        </p>
+      </div>
+
       <form
+        noValidate
         action={formAction}
         onSubmit={(e) => {
-          // Capture form ref before handleSubmit's async boundary
           const form = e.currentTarget
-          // react-hook-form calls preventDefault — so we manually dispatch
           handleSubmit(() => {
-            // Client validation passed — dispatch inside a transition
             startTransition(() => formAction(new FormData(form)))
           })(e)
         }}
-        className="space-y-6"
+        className="space-y-5"
       >
-        {/* Row 1: First Name & Last Name */}
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div>
-            <label
-              htmlFor="firstName"
-              className="mb-2 block text-sm font-medium"
-            >
-              First Name <span className="text-destructive">*</span>
-            </label>
-            <input
-              id="firstName"
-              type="text"
-              disabled={isPending}
-              autoComplete="given-name"
-              {...register('firstName', { required: 'First name is required' })}
-              className="border-border bg-input focus:border-primary focus:ring-primary/20 w-full rounded-lg border px-4 py-3 transition-colors focus:ring-2 focus:outline-none"
-              placeholder="First"
-              maxLength={30}
-              pattern="[A-Za-z]{1,30}"
-            />
-            {errors.firstName && (
-              <p className="text-destructive mt-1 text-sm">
-                {errors.firstName.message}
-              </p>
-            )}
-            {actionState?.errors?.firstName && (
-              <p className="text-destructive mt-1 text-sm">
-                {actionState.errors.firstName[0]}
-              </p>
-            )}
-          </div>
-
-          <div>
-            <label
-              htmlFor="lastName"
-              className="mb-2 block text-sm font-medium"
-            >
-              Last Name <span className="text-destructive">*</span>
-            </label>
-            <input
-              id="lastName"
-              type="text"
-              disabled={isPending}
-              autoComplete="family-name"
-              {...register('lastName', { required: 'Last name is required' })}
-              className="border-border bg-input focus:border-primary focus:ring-primary/20 w-full rounded-lg border px-4 py-3 transition-colors focus:ring-2 focus:outline-none"
-              placeholder="Last"
-              maxLength={30}
-              pattern="[A-Za-z]{1,30}"
-            />
-            {errors.lastName && (
-              <p className="text-destructive mt-1 text-sm">
-                {errors.lastName.message}
-              </p>
-            )}
-            {actionState?.errors?.lastName && (
-              <p className="text-destructive mt-1 text-sm">
-                {actionState.errors.lastName[0]}
-              </p>
-            )}
-          </div>
+        {/* Honeypot field for automated bots */}
+        <div
+          className="pointer-events-none absolute -left-[9999px] opacity-0"
+          aria-hidden="true"
+        >
+          <label htmlFor="website">Website</label>
+          <input
+            id="website"
+            name="website"
+            type="text"
+            tabIndex={-1}
+            autoComplete="off"
+          />
         </div>
 
-        {/* Row 2: Phone & Email */}
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-9">
-          <div className="col-span-1 md:col-span-3">
-            <label htmlFor="phone" className="mb-2 block text-sm font-medium">
-              Phone Number
-              {isPhoneRequired && <span className="text-destructive"> *</span>}
-            </label>
-            <div className="relative">
-              <Phone className="text-muted-foreground absolute top-1/2 left-3 h-5 w-5 -translate-y-1/2" />
-              <input
-                id="phone"
-                type="phone"
-                disabled={isPending}
-                autoComplete="tel"
-                {...register('phone', {
-                  required: isPhoneRequired
-                    ? 'Phone number is required'
-                    : false,
-                })}
-                maxLength={10}
-                pattern="[0-9]{10}"
-                className="border-border bg-input focus:border-primary focus:ring-primary/20 w-full rounded-lg border py-3 pr-4 pl-11 transition-colors focus:ring-2 focus:outline-none"
-                placeholder="9876543210"
-              />
-            </div>
-            {errors.phone && (
-              <p className="text-destructive mt-1 text-sm">
-                {errors.phone.message}
-              </p>
-            )}
-            {actionState?.errors?.phone && (
-              <p className="text-destructive mt-1 text-sm">
-                {actionState.errors.phone[0]}
-              </p>
-            )}
-          </div>
-          <p className="text-primary-foreground mt-10 hidden text-center text-xl md:block">
-            or
-          </p>
-          <div className="col-span-1 md:col-span-5">
-            <label htmlFor="email" className="mb-2 block text-sm font-medium">
-              Email
-              {isEmailRequired && <span className="text-destructive"> *</span>}
-            </label>
-            <div className="relative">
-              <Mail className="text-muted-foreground absolute top-1/2 left-3 h-5 w-5 -translate-y-1/2" />
-              <input
-                id="email"
-                type="email"
-                disabled={isPending}
-                autoComplete="email"
-                {...register('email', {
-                  required: isEmailRequired ? 'Email is required' : false,
-                  pattern: {
-                    value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i,
-                    message: 'Invalid email address',
-                  },
-                })}
-                className="border-border bg-input focus:border-primary focus:ring-primary/20 w-full rounded-lg border py-3 pr-4 pl-11 transition-colors focus:ring-2 focus:outline-none"
-                placeholder="firstlast@gmail.com"
-              />
-            </div>
-            {errors.email && (
-              <p className="text-destructive mt-1 text-sm">
-                {errors.email.message}
-              </p>
-            )}
-            {actionState?.errors?.email && (
-              <p className="text-destructive mt-1 text-sm">
-                {actionState.errors.email[0]}
-              </p>
-            )}
-          </div>
-        </div>
-
-        {/* Row 3.5: Age & Gender (Optional) */}
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          <div>
-            <label htmlFor="age" className="mb-2 block text-sm font-medium">
-              Age{' '}
-              <span className="text-muted-foreground text-xs">(Optional)</span>
-            </label>
-            <input
-              id="age"
-              type="number"
-              disabled={isPending}
-              min="1"
-              max="100"
-              {...register('age', { valueAsNumber: true })}
-              className="border-border bg-input focus:border-primary focus:ring-primary/20 w-full rounded-lg border px-4 py-3 transition-colors focus:ring-2 focus:outline-none"
-              placeholder="e.g. 67"
-            />
-            {actionState?.errors?.age && (
-              <p className="text-destructive mt-1 text-sm">
-                {actionState.errors.age[0]}
-              </p>
-            )}
-          </div>
-
-          <div>
-            <label htmlFor="gender" className="mb-2 block text-sm font-medium">
-              Gender{' '}
-              <span className="text-muted-foreground text-xs">(Optional)</span>
-            </label>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button
-                  type="button"
-                  disabled={isPending}
-                  className="border-border bg-input focus:border-primary focus:ring-primary/20 flex w-full items-center justify-between rounded-lg border px-4 py-3 text-left transition-colors focus:ring-2 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <span
-                    className={
-                      watch('gender')
-                        ? 'text-foreground'
-                        : 'text-muted-foreground'
-                    }
-                  >
-                    {watch('gender')
-                      ? {
-                          male: 'Male',
-                          female: 'Female',
-                          other: 'Other',
-                          'prefer-not-to-say': 'Prefer not to say',
-                        }[
-                          watch('gender') as
-                            | 'male'
-                            | 'female'
-                            | 'other'
-                            | 'prefer-not-to-say'
-                        ]
-                      : 'Select gender'}
-                  </span>
-                  <ChevronDown className="h-4 w-4 opacity-50" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent className="w-full min-w-[var(--radix-dropdown-menu-trigger-width)]">
-                <DropdownMenuItem onSelect={() => setValue('gender', '')}>
-                  Select gender
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setValue('gender', 'male')}>
-                  Male
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setValue('gender', 'female')}>
-                  Female
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => setValue('gender', 'other')}>
-                  Other
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  onSelect={() => setValue('gender', 'prefer-not-to-say')}
-                >
-                  Prefer not to say
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            {/* Hidden input to sync DropdownMenu value with native FormData */}
-            <input type="hidden" name="gender" value={watch('gender') || ''} />
-            {actionState?.errors?.gender && (
-              <p className="text-destructive mt-1 text-sm">
-                {actionState.errors.gender[0]}
-              </p>
-            )}
-          </div>
-        </div>
-
-        {/* Row 3: Message Textarea */}
+        {/* Full Name */}
         <div>
-          <label htmlFor="message" className="mb-2 block text-sm font-medium">
-            Message
+          <label
+            htmlFor="fullName"
+            className="text-foreground mb-1.5 block text-sm font-medium"
+          >
+            Full Name <span className="text-destructive">*</span>
           </label>
-          <div className="relative">
-            <textarea
-              id="message"
-              rows={5}
-              disabled={isPending}
-              {...register('message')}
-              className="border-border bg-input focus:border-primary focus:ring-primary/20 w-full resize-none rounded-lg border py-3 pr-10 pl-4 transition-colors focus:ring-2 focus:outline-none"
-              placeholder="Ask something if you want to..."
-            />
-            {watch('message') && (
-              <button
-                type="button"
-                disabled={isPending}
-                onClick={() => setValue('message', '')}
-                className="text-muted-foreground hover:primary/40 hover:bg-primary/20 focus:ring-primary/20 absolute top-3 right-3 rounded-full p-1 transition-colors focus:ring-2 focus:outline-none"
-                title="Clear message"
-              >
-                <X className="h-4 w-4" />
-                <span className="sr-only">Clear message</span>
-              </button>
-            )}
-          </div>
+          <input
+            id="fullName"
+            type="text"
+            disabled={isPending}
+            autoComplete="name"
+            maxLength={80}
+            {...register('fullName', {
+              required: 'Please enter your full name',
+              minLength: {
+                value: 2,
+                message: 'Name must be at least 2 characters',
+              },
+              maxLength: {
+                value: 80,
+                message: 'Name must be 80 characters or fewer',
+              },
+            })}
+            className="border-border bg-input text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-primary/20 w-full rounded-lg border px-4 py-2.5 text-sm transition-colors focus:ring-2 focus:outline-none disabled:opacity-60"
+            placeholder="e.g. Rajesh Sharma"
+          />
+          {errors.fullName && (
+            <p className="text-destructive mt-1.5 text-xs">
+              {errors.fullName.message}
+            </p>
+          )}
+          {!errors.fullName && actionState?.errors?.fullName && (
+            <p className="text-destructive mt-1.5 text-xs">
+              {actionState.errors.fullName[0]}
+            </p>
+          )}
         </div>
 
-        {/* Row 4: Contact Method Selection */}
+        {/* Service / Enquiry Topic */}
         <div>
-          <label className="mb-3 block text-sm font-medium">
-            How do you want us to contact you?{' '}
+          <label
+            htmlFor="serviceTopicTrigger"
+            className="text-foreground mb-1.5 block text-sm font-medium"
+          >
+            What can we help you with?{' '}
             <span className="text-destructive">*</span>
           </label>
-          <div className="flex flex-wrap gap-3">
-            <label className="border-border bg-card hover:border-primary has-[:checked]:border-primary has-[:checked]:bg-primary/50 flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-3 transition-all">
-              <input
-                type="checkbox"
+          <input
+            type="hidden"
+            {...register('serviceTopic', {
+              required: 'Please select a topic',
+            })}
+          />
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger asChild>
+              <button
+                id="serviceTopicTrigger"
+                type="button"
                 disabled={isPending}
-                value="whatsapp"
-                {...register('contactMethod', {
-                  required: 'Please select at least one contact method',
-                })}
-                className="border-border text-primary focus:ring-primary/20 h-4 w-4 rounded focus:ring-2"
-              />
-              <span className="text-sm font-medium">Text me on Whatsapp</span>
-            </label>
+                className="border-border bg-input text-foreground focus:border-primary focus:ring-primary/20 flex w-full items-center justify-between rounded-lg border px-4 py-2.5 text-left text-sm transition-colors focus:ring-2 focus:outline-none disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <span
+                  className={cn(
+                    serviceTopic ? 'text-foreground' : 'text-muted-foreground'
+                  )}
+                >
+                  {serviceTopic
+                    ? SERVICE_TOPICS.find((t) => t.value === serviceTopic)
+                        ?.label
+                    : 'Select a topic'}
+                </span>
+                <ChevronDown className="text-muted-foreground h-4 w-4 shrink-0" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent
+              align="start"
+              className="bg-popover border-border min-w-[var(--radix-dropdown-menu-trigger-width)] border shadow-lg"
+            >
+              {SERVICE_TOPICS.map((topic) => (
+                <DropdownMenuItem
+                  key={topic.value}
+                  onSelect={() =>
+                    setValue('serviceTopic', topic.value, {
+                      shouldValidate: true,
+                    })
+                  }
+                  className={cn(
+                    'flex cursor-pointer items-center justify-between text-sm',
+                    serviceTopic === topic.value && 'text-primary font-medium'
+                  )}
+                >
+                  <span>{topic.label}</span>
+                  {serviceTopic === topic.value && (
+                    <Check className="h-3.5 w-3.5" />
+                  )}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {errors.serviceTopic && (
+            <p className="text-destructive mt-1.5 text-xs">
+              {errors.serviceTopic.message}
+            </p>
+          )}
+          {!errors.serviceTopic && actionState?.errors?.serviceTopic && (
+            <p className="text-destructive mt-1.5 text-xs">
+              {actionState.errors.serviceTopic[0]}
+            </p>
+          )}
+        </div>
 
-            <label className="border-border bg-card hover:border-primary has-[:checked]:border-primary has-[:checked]:bg-primary/50 flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-3 transition-all">
-              <input
-                type="checkbox"
-                disabled={isPending}
-                value="call"
-                {...register('contactMethod')}
-                className="border-border text-primary focus:ring-primary/20 h-4 w-4 rounded focus:ring-2"
-              />
-              <span className="text-sm font-medium">Call me</span>
-            </label>
-
-            <label className="border-border bg-card hover:border-primary has-[:checked]:border-primary has-[:checked]:bg-primary/50 flex cursor-pointer items-center gap-2 rounded-lg border px-4 py-3 transition-all">
-              <input
-                type="checkbox"
-                disabled={isPending}
-                value="mail"
-                {...register('contactMethod')}
-                className="border-border text-primary focus:ring-primary/20 h-4 w-4 rounded focus:ring-2"
-              />
-              <span className="text-sm font-medium">Send me a mail</span>
-            </label>
+        {/* Preferred Contact Method (drives dynamic fields below) */}
+        <fieldset>
+          <legend className="text-foreground mb-2 block text-sm font-medium">
+            How should we reach you? <span className="text-destructive">*</span>
+          </legend>
+          <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+            {CONTACT_OPTIONS.map(({ value, label, icon: Icon }) => {
+              const checked = contactMethod.includes(value)
+              return (
+                <label
+                  key={value}
+                  className={cn(
+                    'flex cursor-pointer items-center gap-2.5 rounded-lg border px-3.5 py-2.5 text-sm font-medium transition-colors',
+                    checked
+                      ? 'border-primary bg-primary/10 text-foreground'
+                      : 'border-border bg-input text-muted-foreground hover:border-primary/60 hover:text-foreground',
+                    isPending && 'cursor-not-allowed opacity-60'
+                  )}
+                >
+                  <input
+                    type="checkbox"
+                    disabled={isPending}
+                    value={value}
+                    {...register('contactMethod', {
+                      validate: (val) =>
+                        (val && val.length > 0) ||
+                        'Please select at least one contact method',
+                    })}
+                    className="peer sr-only"
+                  />
+                  <span
+                    className={cn(
+                      'flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors peer-focus-visible:ring-2 peer-focus-visible:ring-offset-2',
+                      checked
+                        ? 'border-primary bg-primary text-primary-foreground'
+                        : 'border-muted-foreground/50 bg-transparent'
+                    )}
+                    aria-hidden="true"
+                  >
+                    {checked && <Check className="h-3 w-3 stroke-[3]" />}
+                  </span>
+                  <Icon className="h-4 w-4 shrink-0" />
+                  <span>{label}</span>
+                </label>
+              )
+            })}
           </div>
           {errors.contactMethod && (
-            <p className="text-destructive mt-2 text-sm">
+            <p className="text-destructive mt-1.5 text-xs">
               {errors.contactMethod.message}
             </p>
           )}
-          {actionState?.errors?.contactMethod && (
-            <p className="text-destructive mt-2 text-sm">
+          {!errors.contactMethod && actionState?.errors?.contactMethod && (
+            <p className="text-destructive mt-1.5 text-xs">
               {actionState.errors.contactMethod[0]}
+            </p>
+          )}
+        </fieldset>
+
+        {/* Dynamic Contact Inputs */}
+        {!needsPhone && !needsEmail ? (
+          <p className="border-border bg-muted/40 text-muted-foreground rounded-lg border border-dashed px-4 py-3 text-xs">
+            Select at least one option above so we know where to reach you.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            {needsPhone && (
+              <div className={cn(!needsEmail && 'sm:col-span-2')}>
+                <label
+                  htmlFor="phone"
+                  className="text-foreground mb-1.5 block text-sm font-medium"
+                >
+                  Mobile Number <span className="text-destructive">*</span>
+                </label>
+                <div className="border-border bg-input focus-within:border-primary focus-within:ring-primary/20 flex overflow-hidden rounded-lg border transition-colors focus-within:ring-2">
+                  <span className="border-border bg-muted/50 text-muted-foreground flex items-center border-r px-3 text-sm font-medium select-none">
+                    +91
+                  </span>
+                  <input
+                    id="phone"
+                    type="tel"
+                    inputMode="numeric"
+                    disabled={isPending}
+                    autoComplete="tel-national"
+                    maxLength={10}
+                    {...register('phone', {
+                      required: needsPhone
+                        ? 'Please enter your 10-digit mobile number'
+                        : false,
+                      pattern: {
+                        value: /^\d{10}$/,
+                        message: 'Enter a valid 10-digit mobile number',
+                      },
+                    })}
+                    className="text-foreground placeholder:text-muted-foreground w-full bg-transparent px-3.5 py-2.5 text-sm focus:outline-none disabled:opacity-60"
+                    placeholder="9876543210"
+                  />
+                </div>
+                {errors.phone && (
+                  <p className="text-destructive mt-1.5 text-xs">
+                    {errors.phone.message}
+                  </p>
+                )}
+                {!errors.phone && actionState?.errors?.phone && (
+                  <p className="text-destructive mt-1.5 text-xs">
+                    {actionState.errors.phone[0]}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {needsEmail && (
+              <div className={cn(!needsPhone && 'sm:col-span-2')}>
+                <label
+                  htmlFor="email"
+                  className="text-foreground mb-1.5 block text-sm font-medium"
+                >
+                  Email Address <span className="text-destructive">*</span>
+                </label>
+                <div className="relative">
+                  <Mail className="text-muted-foreground pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2" />
+                  <input
+                    id="email"
+                    type="email"
+                    disabled={isPending}
+                    autoComplete="email"
+                    {...register('email', {
+                      required: needsEmail
+                        ? 'Please enter your email address'
+                        : false,
+                      pattern: {
+                        value: /^[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}$/i,
+                        message: 'Enter a valid email address',
+                      },
+                    })}
+                    className="border-border bg-input text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-primary/20 w-full rounded-lg border py-2.5 pr-4 pl-10 text-sm transition-colors focus:ring-2 focus:outline-none disabled:opacity-60"
+                    placeholder="name@example.com"
+                  />
+                </div>
+                {errors.email && (
+                  <p className="text-destructive mt-1.5 text-xs">
+                    {errors.email.message}
+                  </p>
+                )}
+                {!errors.email && actionState?.errors?.email && (
+                  <p className="text-destructive mt-1.5 text-xs">
+                    {actionState.errors.email[0]}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Message (Optional) */}
+        <div>
+          <div className="mb-1.5 flex items-center justify-between">
+            <label
+              htmlFor="message"
+              className="text-foreground text-sm font-medium"
+            >
+              Message{' '}
+              <span className="text-muted-foreground text-xs font-normal">
+                (Optional)
+              </span>
+            </label>
+            <span className="text-muted-foreground text-xs tabular-nums">
+              {messageValue.length} / {MESSAGE_MAX_LENGTH}
+            </span>
+          </div>
+          <div className="relative">
+            <textarea
+              id="message"
+              rows={4}
+              maxLength={MESSAGE_MAX_LENGTH}
+              disabled={isPending}
+              {...register('message', {
+                maxLength: {
+                  value: MESSAGE_MAX_LENGTH,
+                  message: `Message must be ${MESSAGE_MAX_LENGTH} characters or fewer`,
+                },
+              })}
+              className="border-border bg-input text-foreground placeholder:text-muted-foreground focus:border-primary focus:ring-primary/20 w-full resize-none rounded-lg border py-2.5 pr-10 pl-4 text-sm transition-colors focus:ring-2 focus:outline-none disabled:opacity-60"
+              placeholder="Briefly share your goal or question (e.g. starting a ₹10,000/month SIP or reviewing family health cover)."
+            />
+            {messageValue && (
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={() =>
+                  setValue('message', '', { shouldValidate: true })
+                }
+                className="text-muted-foreground hover:bg-muted hover:text-foreground focus:ring-primary/20 absolute top-2.5 right-2.5 rounded-full p-1 transition-colors focus:ring-2 focus:outline-none"
+                aria-label="Clear message"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
+          {errors.message && (
+            <p className="text-destructive mt-1.5 text-xs">
+              {errors.message.message}
+            </p>
+          )}
+          {!errors.message && actionState?.errors?.message && (
+            <p className="text-destructive mt-1.5 text-xs">
+              {actionState.errors.message[0]}
             </p>
           )}
         </div>
 
-        {/* Submit Button */}
-        <SubmitButton disabled={!isFormValid()} isPending={isPending} />
+        {/* DPDP Act 2023 Consent Checkbox */}
+        <div>
+          <label className="flex cursor-pointer items-start gap-2.5 text-xs leading-relaxed">
+            <input
+              type="checkbox"
+              disabled={isPending}
+              {...register('consent', {
+                required:
+                  'Please accept the privacy notice to submit your enquiry',
+              })}
+              className="border-border accent-primary focus:ring-primary/30 mt-0.5 h-4 w-4 shrink-0 rounded focus:ring-2"
+            />
+            <span className="text-muted-foreground">
+              I agree to Navansh Finserv collecting and using these details
+              solely to respond to this enquiry, in line with the{' '}
+              <Link
+                href="/privacy"
+                className="text-primary font-medium underline-offset-2 hover:underline"
+              >
+                Privacy Policy
+              </Link>{' '}
+              and{' '}
+              <Link
+                href="/terms"
+                className="text-primary font-medium underline-offset-2 hover:underline"
+              >
+                Terms of Service
+              </Link>
+              . <span className="text-destructive">*</span>
+            </span>
+          </label>
+          {errors.consent && (
+            <p className="text-destructive mt-1.5 text-xs">
+              {errors.consent.message}
+            </p>
+          )}
+          {!errors.consent && actionState?.errors?.consent && (
+            <p className="text-destructive mt-1.5 text-xs">
+              {actionState.errors.consent[0]}
+            </p>
+          )}
+        </div>
 
-        {/* Error Messages Only (Success is handled by success card) */}
+        {/* Server Error Banner */}
         {actionState && !actionState.success && (
-          <div className="border-destructive/20 bg-destructive/5 text-destructive rounded-lg border p-4">
-            <p className="text-sm font-medium">{actionState.message}</p>
+          <div
+            role="alert"
+            className="border-destructive/30 bg-destructive/10 text-destructive rounded-lg border px-4 py-3 text-sm"
+          >
+            {actionState.message}
           </div>
         )}
+
+        {/* Submit Button */}
+        <Button
+          type="submit"
+          size="lg"
+          disabled={isPending}
+          className="h-11 w-full text-sm font-semibold disabled:opacity-75"
+        >
+          {isPending ? (
+            <>
+              <Loader2 className="h-4 w-4 animate-spin" />
+              Submitting...
+            </>
+          ) : (
+            'Request Callback'
+          )}
+        </Button>
+
+        {/* Trust & SLA reassurance */}
+        <p className="text-muted-foreground flex items-center justify-center gap-1.5 text-center text-xs">
+          <ShieldCheck className="text-primary h-3.5 w-3.5 shrink-0" />
+          <span>
+            Free initial consultation &bull; No spam &bull; Response within 24
+            business hours
+          </span>
+        </p>
       </form>
     </div>
-  )
-}
-
-// Extracted submit button — accepts isPending explicitly since
-// useFormStatus doesn't reflect programmatic formAction() calls.
-function SubmitButton({
-  disabled,
-  isPending,
-}: {
-  disabled: boolean
-  isPending: boolean
-}) {
-  return (
-    <button
-      type="submit"
-      disabled={isPending || disabled}
-      className="bg-primary text-primary-foreground hover:bg-primary/90 focus:ring-primary/20 w-full rounded-lg px-6 py-3 font-semibold transition-all focus:ring-2 focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
-    >
-      {isPending ? (
-        <span className="flex items-center justify-center gap-2">
-          <Loader2 className="h-5 w-5 animate-spin" />
-          Submitting...
-        </span>
-      ) : (
-        'Submit'
-      )}
-    </button>
   )
 }
